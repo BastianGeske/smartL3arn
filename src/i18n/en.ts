@@ -705,4 +705,8 @@ export const en = {
   "split.failed": "Could not save the individual cards. The library was not changed; your drafts are preserved.",
   "split.create": "Create {count} card || Create {count} cards",
   "split.created": "Created {count} individual card || Created {count} individual cards",
+  "review.empty": "Create or import your first deck.",
+  "review.noCards": "Add cards to a deck to start learning.",
+  "review.expandTitle": "Show full topic title",
+  "review.collapseTitle": "Collapse topic title",
 } as const

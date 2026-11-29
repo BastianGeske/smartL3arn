@@ -137,36 +137,22 @@ async function exportAll(): Promise<void> {
           <p class="page-kicker">{{ t('library.kicker') }}</p>
           <h1>{{ t('library.hero') }} <span>{{ t('library.heroAccent') }}</span></h1>
           <p class="page-subtitle">
-            {{ totalDue > 0 ? t('library.ready', { count: totalDue }) : t('library.complete') }}
+            {{ !library.decks.length ? t('review.empty') : !library.cardCount ? t('review.noCards') : totalDue > 0 ? t('library.ready', { count: totalDue }) : t('library.complete') }}
           </p>
         </div>
       </header>
 
-      <section class="study-modes" aria-labelledby="study-modes-title">
-        <h2 id="study-modes-title">{{ t('library.studyModes') }}</h2>
-        <div class="study-mode-grid">
-          <article class="study-mode-card">
-            <div class="study-mode-heading"><span class="study-mode-icon"><AppIcon name="book-open" /></span><h3>{{ t('library.pathsMode') }}</h3></div>
-            <p>{{ t('library.pathsModeDescription') }}</p>
-            <p v-if="hasReviewInProgress || pathDueCount" class="study-mode-status">
-              {{ hasReviewInProgress ? t('path.inReview') : t('path.dueCount', { count: pathDueCount }) }}
-            </p>
-            <RouterLink class="btn btn-secondary" to="/learn">{{ t('library.openPaths') }}</RouterLink>
-          </article>
-          <article class="study-mode-card">
-            <div class="study-mode-heading"><span class="study-mode-icon"><AppIcon name="sparkles" /></span><h3>{{ t('nav.smart') }}</h3></div>
-            <p>{{ t('library.smartModeDescription') }}</p>
-            <p v-if="!library.cardCount" class="study-mode-status">{{ t('library.modeNeedsCards') }}</p>
-            <RouterLink class="btn btn-secondary" to="/smart">{{ t('library.setUpSmart') }}</RouterLink>
-          </article>
-          <article class="study-mode-card">
-            <div class="study-mode-heading"><span class="study-mode-icon"><AppIcon name="layers-3" /></span><h3>{{ t('library.deckMode') }}</h3></div>
-            <p>{{ t('library.deckModeDescription') }}</p>
-            <p v-if="!library.cardCount" class="study-mode-status">{{ t('library.modeNeedsCards') }}</p>
-            <button class="btn btn-secondary" type="button" @click="deckListHeading?.focus()">{{ t('library.chooseDeck') }}</button>
-          </article>
-        </div>
-      </section>
+      <nav class="review-mode-bar" :aria-label="t('library.studyModes')">
+        <RouterLink class="btn btn-secondary" to="/learn">{{ t('library.pathsMode') }}</RouterLink>
+        <RouterLink class="btn btn-secondary" to="/smart">{{ t('nav.smart') }}</RouterLink>
+        <button class="btn btn-secondary" @click="deckListHeading?.focus()">{{ t('library.deckMode') }}</button>
+      </nav>
+      <p v-if="hasReviewInProgress || pathDueCount" class="study-mode-status">{{ hasReviewInProgress ? t('path.inReview') : t('path.dueCount', { count: pathDueCount }) }}</p>
+      <div v-if="!library.decks.length" class="review-empty-actions">
+        <button class="btn btn-primary" @click="ui.editDeck()">{{ t('deck.new') }}</button>
+        <button class="btn btn-secondary" @click="jsonInput?.click()">{{ t('import.json') }}</button>
+        <button class="btn btn-secondary" @click="textInput?.click()">{{ t('import.text') }}</button>
+      </div>
 
       <div class="library-overview">
       <section class="summary-strip" :aria-label="t('library.summary')">

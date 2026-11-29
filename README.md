@@ -736,6 +736,65 @@ writes to the real deck database or sends API requests. Captures go into the ign
 `design-evidence/reference-original.png` to generate normalized side-by-side
 comparisons. Add `--preview` to keep the example window open after capture.
 
+## UI review gallery
+
+Run the visual review after UI changes:
+
+```sh
+npm run test:ui-review
+npm run test:ui-review -- --quick
+npm run test:ui-review -- --full
+```
+
+The command builds the current source, runs the existing view, task-format and
+learning-path checks in separate temporary Electron profiles, and writes a new
+`design-evidence/ui-review/<timestamp>/index.html`. Open this file in a browser.
+The gallery filters by view, device, theme, viewport width and layout findings;
+each screenshot opens at its original size. `report.json` contains route/device
+coverage and measurements, and each suite has a `run.log`. A failed suite does
+not prevent the remaining suites or the gallery from being generated. A nonzero
+exit code means a failed check, missing route/device coverage, blank capture or
+overflow. The gallery's filters and screenshot links are checked as part of the run.
+
+Standard mode captures all nine routed views and the existing important states
+(question, feedback, completion, errors, empty states, editors, math keyboard,
+Pomodoro and learning-path practice/review) in both themes. Desktop profiles are
+1280 × 900 and 2560 × 1440. Compact smartphone profiles use **models introduced
+in 2021 or later**:
+
+| Profile | Introduction | Nominal CSS viewport | Hardware reference |
+| --- | --- | --- | --- |
+| Apple iPhone SE, 3rd generation | 2022 | 375 × 667 | [Apple](https://support.apple.com/en-us/111866) |
+| Apple iPhone 13 mini | 2021 | 375 × 812 | [Apple](https://support.apple.com/en-gb/111873) |
+| Google Pixel 6a | 2022 | 412 × 915 | [Google](https://support.google.com/pixelphone/answer/7158570) |
+| Samsung Galaxy S22 | 2022 | 360 × 780 | [Samsung](https://images.samsung.com/is/content/samsung/assets/sg/business/insights/galaxy-s22-series-break-the-limits-of-your-enterprise/Galaxy-S22-Series-Break-the-limits-of-your-enterprise-1.pdf) |
+| Sony Xperia Ace II | 2021 | 360 × 748 | [Sony](https://www.sony.co.jp/news-release/202105/21-012/) |
+| Xiaomi 12X | 2021 | 393 × 873 | [Xiaomi](https://www.mi.com/global/product/xiaomi-12x/specs/) |
+| ASUS Zenfone 9 | 2022 | 360 × 800 | [ASUS](https://www.asus.com/mobile-handhelds/phones/zenfone/zenfone-9/techspec/) |
+
+These are compact representatives, including the short iPhone SE viewport and
+narrow 360px Android layouts, rather than an exhaustive ranking of all phones.
+The source links document the hardware; CSS sizes are explicit layout-test
+presets. Actual Android display scaling, browser bars, notches, safe areas and
+software keyboards can change usable space. Electron uses Chromium, so these
+captures do not replace Safari/WebKit, native iOS/Android or real-device testing.
+The formula keyboard is the application's own MathLive keyboard.
+
+Quick mode covers desktop, iPhone SE and Pixel 6a with one theme per state and a
+reduced task-format set. Full mode adds a tablet, 320px stress viewport, iPhone/Pixel
+landscape and 200%/400% zoom. Learning paths use the same selected device profiles;
+the exhaustive task-format checks use representative 1100px and 390px viewports
+to keep runtime manageable. No personal library or live AI service is used.
+Screenshots show visible viewports; existing top/bottom and focused-state captures
+are separately named. This is a visual inspection aid with structural checks,
+not a pixel-diff baseline or a full accessibility audit. New named routes in
+`src/router.ts` require captures on every selected device or coverage fails.
+
+Profiles live in `scripts/ui-review-profiles.cjs`; scenarios remain in
+`check-design-electron.cjs`, `check-tasks-electron.cjs` and
+`check-learning-path-ui.cjs`. Test report/coverage handling independently with
+`npm run test:ui-review:report`. Generated galleries are ignored by Git.
+
 ## Language / i18n
 
 Open **Preferences → Language** (German: **Einstellungen → Sprache**) to choose

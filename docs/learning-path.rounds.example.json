@@ -2,7 +2,7 @@
   "format": "smartL3arn.learningPath",
   "schemaVersion": 1,
   "id": "prozentuale-aenderung",
-  "version": 1,
+  "version": 2,
   "title": "Prozentuale Änderungen vergleichen",
   "chapters": [
     {
@@ -14,11 +14,11 @@
           "goal": "Eine prozentuale Änderung auf den Ausgangswert beziehen.",
           "evidence": "Die Lernenden identifizieren in verschiedenen Darstellungen den Ausgangswert und geben die relative Änderung an.",
           "source": "Beispielmaterial · Relative Änderung: (Endwert − Ausgangswert) / Ausgangswert. Bei einer Abnahme lässt sich der Betrag als positiver Rückgang angeben. Der Ausgangswert ist hier jeweils positiv.",
-          "explanation": "Eine Änderung wird mit dem Zustand zu Beginn des betrachteten Zeitraums verglichen. Teile die Differenz durch den Ausgangswert und multipliziere mit 100. Gib an, ob es sich um eine Zunahme oder einen Rückgang handelt.",
-          "example": "Ein Tank enthält zuerst 50 Liter, später 40 Liter. Der Rückgang beträgt 10 Liter. Bezogen auf 50 Liter sind das 10 / 50 × 100 = 20 %. Die 40 Liter sind der Endwert.",
+          "explanation": "Du lernst, wie groß eine Zunahme oder ein Rückgang im Verhältnis zum ursprünglichen Wert ist. Dafür reicht die Änderung allein nicht: Erst der Vergleich mit dem Ausgangswert macht daraus eine relative Änderung.\n\nDer Ausgangswert ist der Wert vor der betrachteten Änderung; der Endwert ist der Wert danach. Die Differenz ist Endwert minus Ausgangswert. Für die relative Änderung teilst du diese Differenz durch den Ausgangswert. Mal 100 erhältst du die Angabe in Prozent. Ein positives Ergebnis bedeutet Zunahme, ein negatives Ergebnis Rückgang. Der Ausgangswert ist in diesen Fällen immer positiv. Wird nach der Größe eines Rückgangs gefragt, gibst du dessen Betrag als positive Zahl an.\n\nLies zuerst, welche Werte den Zustand vor und nach der Änderung beschreiben. Ist nur der Endwert und die Änderung bekannt, musst du den Ausgangswert zunächst rekonstruieren: Mache die Änderung rückgängig. Beziehe die Differenz anschließend auf diesen Ausgangswert. Der Endwert enthält die Änderung bereits und ist deshalb nicht die richtige Bezugsgröße.",
+          "example": "Ein Tank enthält zuerst 50 Liter, später 40 Liter. Gesucht ist die Größe des Rückgangs in Prozent.\n\n1. Ausgangswert bestimmen: Vor der Änderung waren es 50 Liter. Dieser Wert ist die Bezugsgröße. Die 40 Liter sind der Endwert.\n2. Differenz berechnen: 40 − 50 = −10 Liter. Das Minus zeigt die Abnahme.\n3. Mit dem Ausgangswert vergleichen: −10 / 50 = −0,2. Mal 100 ergibt −20 %. Gefragt ist die Größe des Rückgangs: Er beträgt 20 %.\n\nWas, wenn der Ausgangswert fehlt? Ein anderer Tank enthält nach einer Entnahme von 6 Litern noch 24 Liter. Vorher waren es 24 + 6 = 30 Liter, denn wir machen die Entnahme rückgängig. Bezogen auf diese 30 Liter beträgt der Rückgang 6 / 30 × 100 = 20 %. 6 / 24 würde die Entnahme mit dem Rest vergleichen, nicht mit dem ursprünglichen Inhalt.",
           "practice": {
             "id": "p1",
-            "question": "Ein Monatsbeitrag steigt von 80 Euro auf 100 Euro. Der Ausgangswert beträgt {{basis}} Euro, der Anstieg {{prozent}} %.",
+            "question": "Ein Monatsbeitrag steigt von 80 Euro auf 100 Euro. Bestimme zuerst den Beitrag vor der Erhöhung. Vergleiche dann den zusätzlichen Betrag mit diesem Ausgangswert. Ergänze die Zahlen: Der Ausgangswert beträgt {{basis}} Euro, der Anstieg {{prozent}} %.",
             "task": {
               "kind": "cloze",
               "gaps": [

@@ -1,7 +1,7 @@
 {
   "name": "smartl3arn",
-  "version": "1.0.18",
-  "nativeBuildNumber": 17,
+  "version": "1.0.22",
+  "nativeBuildNumber": 21,
   "description": "smartL3arn flashcard app with evidence-based learning techniques",
   "main": "main.js",
   "scripts": {
@@ -14,6 +14,8 @@
     "test:smoke": "electron scripts/smoke-electron.cjs",
     "test:tasks:ui": "electron scripts/check-tasks-electron.cjs",
     "test:design": "electron scripts/check-design-electron.cjs",
+    "test:ui-review": "npm run test:ui-review:report && npm run build:web && node scripts/review-ui.cjs",
+    "test:ui-review:report": "node --test scripts/ui-review-report.test.cjs",
     "build:web": "vue-tsc -b && vite build",
     "version:sync": "node scripts/sync-versions.cjs",
     "release:prepare": "node scripts/sync-versions.cjs --prepare",

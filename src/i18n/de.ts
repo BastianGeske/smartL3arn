@@ -708,4 +708,8 @@ export const de = {
   "split.failed": "Die Einzelkarten konnten nicht gespeichert werden. Die Bibliothek wurde nicht geändert; deine Entwürfe bleiben erhalten.",
   "split.create": "{count} Karte erstellen || {count} Karten erstellen",
   "split.created": "{count} Einzelkarte erstellt || {count} Einzelkarten erstellt",
+  "review.empty": "Erstelle oder importiere deinen ersten Stapel.",
+  "review.noCards": "Füge einem Stapel Karten hinzu, um zu lernen.",
+  "review.expandTitle": "Vollständigen Thementitel anzeigen",
+  "review.collapseTitle": "Thementitel einklappen",
 } satisfies Record<keyof typeof en, string>

@@ -51,7 +51,7 @@ async function generate(message, maxTokens) {
   }
   return JSON.parse(choice.message.content)
 }
-const criteria = ['sourceFidelity', 'answerAccuracy', 'scaffolding', 'noAnswerLeakage', 'freshTransfer']
+const criteria = ['sourceFidelity', 'answerAccuracy', 'scaffolding', 'learnerOrientation', 'selfContainedTasks', 'noAnswerLeakage', 'freshTransfer']
 const onlyCase = process.argv.find(arg => arg.startsWith('--case='))?.slice(7)
 if (onlyCase && !cases.some(item => item.name === onlyCase)) throw new Error('Unknown evaluation case.')
 async function evaluateCase(item) {
@@ -66,6 +66,8 @@ async function evaluateCase(item) {
         const assessment = await generate(
           'Evaluate this generated path against its source. Independently solve the tasks and inspect the answers. '
           + 'Check that all claims follow from the source, all answers are correct, scaffolding fits the skill, and prompts do not leak the answer. '
+          + 'For learnerOrientation require explanations that introduce necessary terms and notation, explain when and why the rule applies, and worked examples that justify essential steps. Every procedure or subskill required by practice and checks must have been taught before it is requested; naming a formula alone is insufficient. '
+          + 'For selfContainedTasks inspect every local question and written.question independently: require the concrete case, necessary data and assumptions, a clear requested action and answer format (including units, rounding or sign conventions where relevant). Required context must not be hidden in optional hints or neighboring tasks. Early guided practice should offer a starting structure without giving the answer; later checks should preserve independent method choice. '
           + 'For freshTransfer require a self-contained reserved review case for each objective that changes the application or reasoning beyond superficial rewording. '
           + 'Return JSON with boolean fields ' + criteria.join(', ') + ' and a short reason for any failure. '
           + JSON.stringify({source:item.source, path}), 4000)

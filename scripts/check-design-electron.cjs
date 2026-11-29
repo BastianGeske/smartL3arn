@@ -1,4 +1,5 @@
 'use strict'
+const { captureReviewScreenshot } = require('./ui-review-capture.cjs')
 
 // Whole-app layout review in an isolated Electron profile. No user data or live AI.
 const { app, BrowserWindow, ipcMain, nativeImage } = require('electron')
@@ -7,7 +8,7 @@ const path = require('node:path')
 const os = require('node:os')
 const root = path.join(__dirname, '..')
 const stage = process.argv.includes('--baseline') ? 'before' : 'after'
-const output = path.join(root, 'design-evidence', 'design-review', stage)
+const output = process.env.DESIGN_UI_OUTPUT || path.join(root, 'design-evidence', 'design-review', stage)
 let fixture
 const metrics = [], errors = []
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -21,8 +22,9 @@ ipcMain.handle('ai:usage', () => ({ model: 'test/long-model-name-for-responsive-
 ] }))
 ipcMain.handle('ai:diagnostics', () => ({ filename: 'test.jsonl', content: '', persistenceError: false }))
 ipcMain.handle('ai:evaluate', () => ({ ok: false, reason: 'timeout' }))
-const profiles = [
+const allProfiles = [
   { name: 'desktop', width: 1280, height: 900, zoom: 1 },
+  { name: 'wide', width: 2560, height: 1440, zoom: 1 },
   { name: 'tablet', width: 900, height: 1000, zoom: 1 },
   { name: 'phone', width: 390, height: 844, zoom: 1 },
   { name: 'small', width: 320, height: 700, zoom: 1 },
@@ -30,6 +32,7 @@ const profiles = [
   { name: 'zoom200', width: 1280, height: 900, zoom: 2 },
   { name: 'zoom400', width: 1280, height: 960, zoom: 4 },
 ]
+const profiles = require('./ui-review-profiles.cjs').selectProfiles(allProfiles)
 app.whenReady().then(async () => {
   const { normalizeDeck } = await import('../shared/data-validation.mjs')
   const data = JSON.parse(fs.readFileSync(path.join(root, 'docs/task-types.example.json'), 'utf8'))
@@ -46,7 +49,7 @@ app.whenReady().then(async () => {
   const capture = async (profile, state) => {
     await wait(100)
     const filename = `${profile.name}-${state}.png`
-    fs.writeFileSync(path.join(output, filename), (await win.webContents.capturePage()).toPNG())
+    await captureReviewScreenshot(win, path.join(output, filename), profile)
     const geometry = await run(`(async()=>{
       const dialog=document.querySelector('.modal-overlay'),menu=document.querySelector('.floating-menu');
       const actionable=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),closed=e.closest('details:not([open])');return !e.closest('[inert]')&&(!closed||closed.querySelector('summary')?.contains(e))&&r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.opacity!=='0'&&!e.disabled&&(!dialog||dialog.contains(e)||e.closest('.notification-stack'))&&(!menu||menu.contains(e))};
@@ -80,6 +83,7 @@ app.whenReady().then(async () => {
       return {viewport:[innerWidth,innerHeight],pageOverflow:document.documentElement.scrollWidth>innerWidth+1,modalOverflow:Array.from(document.querySelectorAll('.modal')).some(e=>e.scrollWidth>e.clientWidth+1),blocked,keyboard:window.mathVirtualKeyboard?.visible?{top:window.mathVirtualKeyboard.boundingRect.top,height:window.mathVirtualKeyboard.boundingRect.height,background:getComputedStyle(document.querySelector('.ML__keyboard')).getPropertyValue('--keyboard-background').trim()}:null};
     })()`)
     metrics.push({ profile: profile.name, state, filename, ...geometry })
+    fs.writeFileSync(path.join(output, 'metrics.json'), JSON.stringify({ stage, profiles, metrics, errors }, null, 2))
   }
   const page = async (profile, hash, state) => {
     await route(hash); await capture(profile, `${state}-top`)
@@ -90,7 +94,7 @@ app.whenReady().then(async () => {
     await run(`(()=>{const s=${store('settings')};s.smartConfig.deckIds=['review-deck'];s.smartConfig.duration=0;s.smartConfig.evaluationMode='local';s.smartConfig.techniques.typeRecall=true})()`)
   }
   const start = async (cardId, response) => {
-    await run(`(async()=>{const s=${store('smart-study')};await s.start();s.session.queue=[{deckId:'review-deck',cardId:${JSON.stringify(cardId)}}];s.session.index=0;s.session.response=${JSON.stringify(response)};s.session.typedAnswer=''})()`)
+    await run(`(async()=>{const s=${store('smart-study')};await s.start();s.session.queue=[{deckId:'review-deck',cardId:${JSON.stringify(cardId)}}];s.session.index=0;s.refreshAttempt();s.session.response=${JSON.stringify(response)};s.session.typedAnswer=''})()`)
     await route('#/smart/session')
     await run(`${store('smart-study')}.setResponse(${JSON.stringify(response)})`)
   }

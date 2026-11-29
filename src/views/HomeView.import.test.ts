@@ -4,6 +4,7 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import HomeView from './HomeView.vue'
+import { t } from '../i18n'
 import { useLibraryStore } from '../stores/library'
 import { useUiStore } from '../stores/ui'
 let pinia: ReturnType<typeof createPinia>, wrapper: VueWrapper
@@ -39,4 +40,24 @@ it('does not report or retain a deck whose import could not be persisted', async
   expect(useLibraryStore().decks).toHaveLength(0)
   expect(wrapper.find('.import-quality-summary').exists()).toBe(false)
   expect(useUiStore().notifications.some(notification => notification.key === 'import.decks')).toBe(false)
+})
+it('offers create/import before the deck list when the library is empty', async () => {
+  expect(wrapper.find('.review-empty-actions').exists()).toBe(true)
+  await wrapper.get('.review-empty-actions button').trigger('click')
+  expect(useUiStore().deckEditor).toEqual({ deckId: null })
+  await importFile(payload())
+  expect(wrapper.find('.review-empty-actions').exists()).toBe(false)
+  expect(wrapper.get('.review-mode-bar').findAll('a,button')).toHaveLength(3)
+})
+
+it('distinguishes an empty library, empty decks and completed reviews', async () => {
+  expect(wrapper.get('.page-subtitle').text()).toBe(t('review.empty'))
+  await importFile(payload())
+  const library = useLibraryStore()
+  library.decks[0]!.cards[0]!.dueDate = '2999-01-01'
+  await flushPromises()
+  expect(wrapper.get('.page-subtitle').text()).toBe(t('library.complete'))
+  library.decks[0]!.cards = []
+  await flushPromises()
+  expect(wrapper.get('.page-subtitle').text()).toBe(t('review.noCards'))
 })

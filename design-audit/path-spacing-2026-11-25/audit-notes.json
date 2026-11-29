@@ -1,0 +1,28 @@
+{
+  "source": "/Users/bastiangeske/Desktop/Screens/Bildschirmfoto 2026-11-25 um 15.15.23.png",
+  "finding": "The viewport-dependent right padding is applied inside a max-width workspace. Wider windows progressively shrink the learning content.",
+  "change": "Cap right padding at 40px for path workspaces at viewport widths >= 1440px.",
+  "steps": [
+    {
+      "step": 1,
+      "screen": "Desktop learning path",
+      "health": "Fixed",
+      "evidence": [
+        "1920-after.png",
+        "3010-after.png"
+      ],
+      "verification": "Layout measured at 1280, 1505, 1920, 2560 and 3010 CSS pixels. The study column remains about 720px wide on large desktops; step labels remain on one line."
+    },
+    {
+      "step": 2,
+      "screen": "Mobile learning path",
+      "health": "Intact",
+      "evidence": [
+        "390-after.png"
+      ],
+      "verification": "358px study column at 390px viewport, no horizontal document overflow."
+    }
+  ],
+  "limits": "Synthetic local fixture with the screenshot title and objective text, using current application code. The original personal learning path and installed app were not modified. This is a spacing regression check, not a complete accessibility audit.",
+  "build": "npm run build:web passed"
+}

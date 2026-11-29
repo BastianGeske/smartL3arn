@@ -1,4 +1,5 @@
 'use strict'
+const { captureReviewScreenshot } = require('./ui-review-capture.cjs')
 
 // Isolated UI check: sample deck, in-memory partition, mock AI, no real database or API.
 const { app, BrowserWindow, ipcMain } = require('electron')
@@ -63,7 +64,7 @@ app.whenReady().then(async () => {
   const route = async hash => { await run(`location.hash = ${JSON.stringify(hash)}`); await wait(120) }
   const capture = async name => {
     await wait(120)
-    fs.writeFileSync(path.join(output, `${name}.png`), (await win.webContents.capturePage()).toPNG())
+    await captureReviewScreenshot(win, path.join(output, `${name}.png`))
     assert.equal(await run('document.documentElement.scrollWidth > innerWidth'), false, `Page overflow: ${name}`)
     const overflow = await run('Array.from(document.querySelectorAll(".modal")).some(e => e.scrollWidth > e.clientWidth + 1)')
     if (overflow) {
@@ -78,7 +79,7 @@ app.whenReady().then(async () => {
   await route('#/smart')
   await run(`(()=>{const s=${store('settings')};s.smartConfig.deckIds=[${JSON.stringify(deck.id)}];s.smartConfig.duration=0;s.smartConfig.evaluationMode='local';s.smartConfig.techniques.typeRecall=true})()`)
   const start = async card => {
-    await run(`(async()=>{const s=${store('smart-study')};await s.start();s.session.queue=[{deckId:${JSON.stringify(deck.id)},cardId:${JSON.stringify(card.id)}}];s.session.index=0;s.session.response=${JSON.stringify(emptyResponse(card.task))};s.session.typedAnswer=''})()`)
+    await run(`(async()=>{const s=${store('smart-study')};await s.start();s.session.queue=[{deckId:${JSON.stringify(deck.id)},cardId:${JSON.stringify(card.id)}}];s.session.index=0;s.refreshAttempt();s.session.response=${JSON.stringify(emptyResponse(card.task))};s.session.typedAnswer=''})()`)
     await route('#/smart/session')
     await until('Boolean(document.querySelector(".task-response"))', 'Answer control did not render')
   }
@@ -169,7 +170,7 @@ app.whenReady().then(async () => {
   await until('window.mathVirtualKeyboard.visible', 'Symbol keyboard did not open')
   await until('document.querySelector("math-field").getBoundingClientRect().bottom < window.mathVirtualKeyboard.boundingRect.top', 'Formula field is covered by the symbol keyboard')
   await capture('390-formula-keyboard')
-  await run('document.body.classList.add("dark")')
+  await run(`${store('settings')}.dark=true`)
   await capture('390-formula-keyboard-dark')
   await run('window.mathVirtualKeyboard.hide()')
   // AI working uses one mock request and leaves the result independently correct.
@@ -206,10 +207,10 @@ app.whenReady().then(async () => {
   assert.equal(await run(`${store('smart-study')}.isDone`), true)
   assert.equal(await run('Boolean(document.querySelector(".study-done"))'), true)
   await capture('390-delayed-completion')
-  await run(`${store('study')}.start(${JSON.stringify(deck.id)})`)
-  await route(`#/study/${deck.id}`)
-  assert.equal(await run(`${store('study')}.complete`), true)
-  await capture('390-standard-delayed-completion')
+  assert.equal(await run(`${store('study')}.start(${JSON.stringify(deck.id)})`), false, 'Standard practice must reject a deck during its cooldown')
+  await route(`#/deck/${deck.id}`)
+  assert.equal(await run('document.querySelector(".page-heading-actions .btn-secondary").disabled'), true)
+  await capture('390-standard-delayed-entry')
   assert.deepEqual(external, [], 'Unexpected external asset request')
   assert.deepEqual(errors, [], 'Renderer errors')
   process.stdout.write(JSON.stringify({ taskFormats: cards.length, widths: [1100, 390], screenshots: fs.readdirSync(output).filter(f => f.endsWith('.png')).length, output, errors, external }) + '\n')

@@ -1,0 +1,23 @@
+{
+  "source": "/Users/bastiangeske/Desktop/Screens/Bildschirmfoto 2026-11-25 um 15.21.34.png",
+  "finding": "A fixed 1140px workspace leaves much of a wide desktop empty on the right.",
+  "change": "Use available width up to 1760px, center within the space beside the sidebar, cap chapter column at 26rem and lesson prose at 85ch.",
+  "steps": [
+    {
+      "step": 1,
+      "surface": "Desktop learning path",
+      "health": "Improved",
+      "evidence": "2560-after.png",
+      "result": "Workspace expands from 1140px to 1760px with balanced outer margins."
+    },
+    {
+      "step": 2,
+      "surface": "Mobile learning path",
+      "health": "Intact",
+      "evidence": "390-after.png",
+      "result": "358px learning card at 390px viewport, no horizontal overflow."
+    }
+  ],
+  "validation": "Build passed. Layout measured at 390, 1280, 1505, 1920, 2560 and 3010 CSS pixels. Screenshots visually inspected at 2560 and 390.",
+  "limits": "Synthetic fixture using the supplied title, objective and recall question. Original personal library and installed release were not modified; this is a spacing review, not a full accessibility audit."
+}

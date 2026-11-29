@@ -33,6 +33,8 @@ import { clearDraftBackup, isCurrentBackup, matchesBackupBase, matchesDraft, rea
   type DraftBackup, type DraftPatch } from '../services/storage/pathDraftBackup'
 
 const { t, locale } = useI18n(), library = useLibraryStore(), route = useRoute(), router = useRouter()
+const expandedTitle = ref(false)
+watch(() => route.params.key, () => { expandedTitle.value = false })
 const key = computed(() => String(route.params.key))
 const row = computed(() => library.data.learningPaths?.find(entry => pathKey(entry.content) === key.value))
 const pos = computed(() => row.value && position(row.value))
@@ -547,7 +549,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
       <template v-if="row && p && pos">
         <header class="page-heading path-title" :class="{ 'is-compact': reviewing || completedTopic }">
           <div>
-            <h1>{{ row.content.title }}</h1>
+            <h1 class="review-path-title" :class="{ 'is-expanded': expandedTitle }"><span class="review-desktop-title">{{ row.content.title }}</span><button class="review-title-toggle" :aria-expanded="expandedTitle" :aria-label="t(expandedTitle ? 'review.collapseTitle' : 'review.expandTitle') + ': ' + row.content.title" @click="expandedTitle = !expandedTitle"><span>{{ row.content.title }}</span><span aria-hidden="true">{{ expandedTitle ? '−' : '+' }}</span></button></h1>
             <p v-if="!reviewing && !completedTopic" class="page-subtitle">{{ t('path.count', { done: p.passed.length, total: pos.total }) }}</p>
             <progress v-if="!reviewing && !completedTopic" class="path-progress" :value="p.passed.length" :max="pos.total"
               :aria-label="t('path.count', { done: p.passed.length, total: pos.total })" />
