@@ -4,6 +4,7 @@ import type { Chapter, ObjectiveReview, Progress } from '../../shared/learning-p
 import { formatDateLabel } from '../domain/dates'
 import { useI18n } from '../i18n'
 import AppIcon from './AppIcon.vue'
+import { codingEvidence } from '../domain/codingProgress'
 
 const props = defineProps<{
   chapters: Chapter[]
@@ -100,6 +101,11 @@ defineExpose({ close })
                     : active === goal.id || progress.pausedObjectives?.some(entry => entry.objectiveId === goal.id) ? 'path.inProgress' : 'path.notStarted') }}</small>
                 </span>
               </button>
+              <dl v-if="goal.requiredEvidence === 'code' || goal.checks.some(a => a.coding)" class="coding-evidence">
+                <template v-for="[name, label] in [['understanding', 'coding.understanding'], ['supported', 'coding.assisted'], ['independent', 'coding.self']] as const" :key="name">
+                  <dt>{{ t(label) }}</dt><dd>{{ t(codingEvidence(progress, goal.id)[name] ? 'coding.recorded' : 'coding.missing') }}</dd>
+                </template>
+              </dl>
               <template v-for="record in [reviews.get(goal.id)]" :key="goal.id">
                 <p v-if="record?.retention">{{ t(`path.retention.${record.retention}`) }}</p>
                 <p v-if="record?.lastReview && record.lastResult && record.lastCase">

@@ -2,6 +2,7 @@
 
 import type { AnswerVerdict, AppData } from './domain/types'
 import type { ApiUsageReport } from './domain/apiUsage'
+declare global { const __CODING_PREVIEW_HASH__: string }
 
 interface AiOperationResult {
   ok: boolean
@@ -50,6 +51,7 @@ declare global {
       testOpenRouterConnection: () => Promise<AiOperationResult>
       saveOpenRouterKey: (apiKey: string) => Promise<AiOperationResult>
       removeOpenRouterKey: () => Promise<AiOperationResult>
+      restoreBuildKey?: () => Promise<AiOperationResult>
       evaluateCriteria?: (input: AiEvaluationInput & { criteria: import('../shared/learning-paths.mjs').Criterion[] }) =>
         Promise<AiOperationResult & { result?: { criteria: import('../shared/rubric.mjs').CriterionResult[] } }>
       evaluateAnswer: (input: AiEvaluationInput) => Promise<AiEvaluationResult>

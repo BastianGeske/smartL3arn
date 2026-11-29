@@ -37,3 +37,7 @@ design-qa.md
 
 # Local design screenshots
 design-evidence/
+
+# Generated offline compiler/JVM assets and private native configuration
+build/coding-runtime/
+android/app/src/main/assets/openrouter-private-build.json

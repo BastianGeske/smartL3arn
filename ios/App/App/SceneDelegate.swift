@@ -65,6 +65,7 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "testOpenRouterConnection", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveOpenRouterKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeOpenRouterKey", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restoreBuildKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getApiUsage", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getAiDiagnostics", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "evaluateCriteria", returnType: CAPPluginReturnPromise),
@@ -78,7 +79,14 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("smartL3arn-AI", isDirectory: true))
     private var configuredModel: String { privateBuildConfig["OPENROUTER_MODEL"] ?? "openrouter/free" }
-    private var credentialSource: String? { readKey() != nil ? "stored" : (bundledKey != nil ? "bundled" : nil) }
+    private let credentialLock = NSRecursiveLock()
+    private var credentialSource: String? {
+        guard readKey() != nil else { return nil }
+        guard let raw = readStoredKey(), let data = raw.data(using: .utf8),
+              let record = (try? JSONSerialization.jsonObject(with: data)) as? [String: String],
+              record["format"] == "smartL3arn.credential" else { return "stored" }
+        return record["source"] == "build" ? "bundled" : "stored"
+    }
 
     @objc func getApiUsage(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(self.journal.report(model: self.configuredModel)) }
@@ -93,7 +101,7 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
          kSecAttrAccount as String: "api-key"]
     }
 
-    private func readKey() -> String? {
+    private func readStoredKey() -> String? {
         var query = keyQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -103,16 +111,41 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
         return String(data: data, encoding: .utf8)
     }
 
+    private func writeCredential(source: String, key: String) -> Bool {
+        credentialLock.lock(); defer { credentialLock.unlock() }
+        guard let data = try? JSONSerialization.data(withJSONObject: ["format": "smartL3arn.credential", "source": source, "key": key]) else { return false }
+        let attributes: [String: Any] = [kSecValueData as String: data]
+        var status = SecItemUpdate(keyQuery as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var query = keyQuery
+            query[kSecValueData as String] = data
+            query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            status = SecItemAdd(query as CFDictionary, nil)
+        }
+        return status == errSecSuccess
+    }
+    private func readKey() -> String? {
+        credentialLock.lock(); defer { credentialLock.unlock() }
+        if let raw = readStoredKey() {
+            guard let data = raw.data(using: .utf8),
+                  let record = (try? JSONSerialization.jsonObject(with: data)) as? [String: String],
+                  record["format"] == "smartL3arn.credential" else { return raw }
+            if record["source"] == "disabled" { return nil }
+            if record["source"] == "user" { return record["key"] }
+            let key = bundledKey ?? ""
+            if record["key"] != key && !writeCredential(source: "build", key: key) { return nil }
+            return key.isEmpty ? nil : key
+        }
+        guard let key = bundledKey, writeCredential(source: "build", key: key) else { return nil }
+        return key
+    }
+
     private var privateBuildConfig: [String: String] {
-        #if DEBUG
         guard let url = Bundle.main.url(forResource: "openrouter-private-build", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: String]
         else { return [:] }
         return config
-        #else
-        return [:]
-        #endif
     }
 
     private var bundledKey: String? {
@@ -129,7 +162,7 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func testOpenRouterConnection(_ call: CAPPluginCall) {
-        guard let key = readKey() ?? bundledKey else {
+        guard let key = readKey() else {
             call.resolve(["ok": false, "reason": "not-configured"])
             return
         }
@@ -150,29 +183,24 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": false, "reason": reason!])
                 return
             }
-            let attributes: [String: Any] = [kSecValueData as String: Data(key.utf8)]
-            var status = SecItemUpdate(self.keyQuery as CFDictionary, attributes as CFDictionary)
-            if status == errSecItemNotFound {
-                var query = self.keyQuery
-                query[kSecValueData as String] = Data(key.utf8)
-                query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-                status = SecItemAdd(query as CFDictionary, nil)
-            }
-            call.resolve(status == errSecSuccess ? ["ok": true]
+            call.resolve(self.writeCredential(source: "user", key: key) ? ["ok": true]
                 : ["ok": false, "reason": "secure-storage-unavailable"])
         }
     }
 
     @objc func removeOpenRouterKey(_ call: CAPPluginCall) {
-        let status = SecItemDelete(keyQuery as CFDictionary)
-        call.resolve(["ok": status == errSecSuccess || status == errSecItemNotFound])
+        call.resolve(["ok": writeCredential(source: "disabled", key: "")])
+    }
+
+    @objc func restoreBuildKey(_ call: CAPPluginCall) {
+        call.resolve(["ok": writeCredential(source: "build", key: bundledKey ?? "")])
     }
 
     @objc func evaluateCriteria(_ call: CAPPluginCall) { evaluate(call, criteria: true) }
     @objc func evaluateAnswer(_ call: CAPPluginCall) { evaluate(call, criteria: false) }
 
     private func evaluate(_ call: CAPPluginCall, criteria: Bool) {
-        guard let key = readKey() ?? bundledKey else {
+        guard let key = readKey() else {
             call.resolve(["ok": false, "reason": "not-configured"])
             return
         }

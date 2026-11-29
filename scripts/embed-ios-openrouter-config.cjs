@@ -8,11 +8,6 @@ const nonEmpty = value => typeof value === 'string' ? value.trim() : ''
 
 async function embedIosOpenRouterConfig({ projectDir, resourcesDir, configuration, env = process.env }) {
   const target = path.join(resourcesDir, 'openrouter-private-build.json')
-  // Never carry a previous Debug credential into a Release/archive build.
-  if (configuration !== 'Debug') {
-    await fs.rm(target, { force: true })
-    return { configured: false }
-  }
   let fileEnv = {}
   try {
     fileEnv = parseEnv(await fs.readFile(path.join(projectDir, '.env'), 'utf8'))

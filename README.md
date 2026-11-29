@@ -4,7 +4,7 @@ A flashcard app for long-term retention, with local deck storage, FSRS-5 spaced 
 
 Built with Vue 3, TypeScript, Pinia, Vue Router, and Vite. The same compiled web app runs in Electron, a browser, and native iOS/Android shells through Capacitor.
 
-The interface is available in German and English. OpenRouter answer evaluation is available in macOS Electron and native iOS. Browser, Windows and Android study flows use local evaluation. Decks and local study work without an OpenRouter account. Selecting AI evaluation never silently falls back to local grading on API errors. This project is maintained for private use; no store publication workflow is provided.
+The interface is available in German and English. OpenRouter answer evaluation is available in macOS/Windows Electron and native iOS/Android. The browser uses local evaluation. Decks and local study work without an OpenRouter account. Selecting AI evaluation never silently falls back to local grading on API errors. This project is maintained for private use; no store publication workflow is provided.
 
 ---
 
@@ -93,7 +93,7 @@ Typical use cases:
 - Live countdown timer in the header
 - When a 25-minute Pomodoro timer expires, a 7-minute break is shown before the next Pomodoro round; completing the queue earlier finishes the session directly
 - Free-text self-assessment against the reference answer; no correctness verdict based on text similarity
-- Optional semantic answer evaluation through OpenRouter in macOS Electron and native iOS
+- Optional semantic answer evaluation through OpenRouter in macOS/Windows Electron and native iOS/Android
 - Secure local API-key storage through Electron or the iOS Keychain; AI errors preserve the answer for retry without local grading
 - Content verdicts only for structured answers and AI checks; free text uses self-assessment
 - Ratings remain manual; local or AI feedback never chooses or highlights a suggested rating
@@ -118,7 +118,7 @@ Typical use cases:
 
 **OpenRouter and usage**
 
-- Optional semantic answer checks in macOS Electron and iOS, with encrypted in-app API-key storage or private build configuration
+- Optional semantic answer checks in macOS/Windows Electron and iOS/Android, with encrypted in-app API-key storage or private build configuration
 - Configured and actual model IDs, explicit AI failures and retry without silent local fallback
 - API usage overview with model/date filters, token counts, reported USD costs, and an estimate for 10,000 evaluations
 - Persistent connection diagnostics with an export button, HTTP/provider error codes, request phases, and durations
@@ -189,7 +189,7 @@ For a desktop package, use its normal `build` command directly; running `release
 
 The web bundle goes to `web-dist/`; packaged desktop releases go to `release/`. Build/signing prerequisites depend on the target platform. The desktop/browser artwork is `build/icon.png`; electron-builder converts it to platform icon formats. See [Prism UI and app icons](#prism-ui-and-app-icons) for native icon generation.
 
-Desktop packaging includes only `OPENROUTER_MODEL` from the project's `.env` (build-process environment variables take precedence). Private API keys are never embedded in desktop packages, and legacy bundled keys are ignored. Users can enter a key in the app to store it with OS-backed encryption or configure a local runtime environment. Keys included in older installers remain extractable: replace those installers and revoke exposed keys with OpenRouter.
+All builds are private local builds. Desktop packages include only `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and a private-build marker from `.env` (build-process environment variables take precedence). Packaging explicitly uses `--publish never`. Nothing is uploaded, published or pushed to GitHub. Private installers contain an extractable bootstrap key and must stay local. The generated native resources, `.env` and build outputs are ignored by Git.
 
 The old `release/1.0.3` app was moved to `.artifact-quarantine/legacy-release-1.0.3`, excluded from Git and protected with owner-only directory access. Its plaintext key has been removed from the configuration, and the old DMG containing that key has been deleted. The old app must not be reused as a current package. Local removal does not revoke a key: the account owner must revoke it in OpenRouter if still active. Updated private test packages are under `out/platform-fixes-2026-10-06/`.
 
@@ -199,9 +199,9 @@ Check an unpacked desktop package without printing credentials:
 npm run check:artifacts -- /path/to/smartL3arn.app/Contents/Resources /path/to/win-unpacked/resources
 ```
 
-The check requires model-only build configuration, no environment files, all expected runtime modules and all 13 deck covers.
+The check accepts marked private build configuration, rejects unexpected fields and environment files, and verifies runtime modules and all 13 deck covers without printing key values.
 
-Private iOS **Debug** builds also automatically include these two values from `.env` through an Xcode build phase, including when building directly in Xcode. The configuration lives in a native bundle resource, not in the WebView's JavaScript. A manually saved iOS Keychain key takes precedence; removing it restores the bundled key. Both the configured key and model update on the next build. Release/archive builds never embed this private configuration and remove any stale Debug copy. Keep `.env` out of Git and use a limited key: the bundled key is extractable from the app, so this is only intended for personal builds, not distribution.
+Private iOS Debug and Release builds include the key and model through the existing Xcode build phase. Android generates the same private asset during Gradle `preBuild`, outside Capacitor's public WebView directory. Native apps persist credentials with Electron safeStorage, iOS Keychain or Android Keystore/AES-GCM. A UI key always wins. Updates refresh build-managed keys only; legacy saved keys remain user-managed. Removing a key disables AI across restarts and updates. Use **Use build key again** to restore the latest build configuration. Renderer requests cannot read desktop files outside `web-dist`.
 
 To build only the Apple Silicon DMG:
 
@@ -310,14 +310,14 @@ In AI mode, calculation results that match the stored solution are confirmed loc
 #### Set up OpenRouter in the app
 
 1. Sign in to [OpenRouter](https://openrouter.ai/) and create a personal inference API key on the [API keys page](https://openrouter.ai/settings/keys). Use a regular API key, not a [management key](https://openrouter.ai/docs/guides/overview/auth/management-api-keys), which cannot call completion endpoints.
-2. Start the macOS desktop app with `npm start`, or open the installed macOS/iOS app. `npm run dev` opens the browser version, where AI configuration is unavailable.
+2. Start the desktop app with `npm start`, or open the installed macOS, Windows, iOS or Android app. `npm run dev` opens the browser version, where AI configuration is unavailable.
 3. Open **Smart Study → Answer evaluation** (German: **Smart Study → Antwortbewertung**). Paste the key into **OpenRouter API key** and click **Validate and save** (**Prüfen und speichern**).
-4. Confirm **Configured** (**Eingerichtet**) and the configured model, then select **OpenRouter AI** (**OpenRouter-KI**). Private iOS Debug builds use the bundled key automatically. A manually saved iOS Keychain key overrides the bundled key; Electron uses saved keys as fallbacks behind local runtime environment credentials; packaged keys are ignored.
+4. Confirm **Configured** (**Eingerichtet**) and the configured model, then select **OpenRouter AI** (**OpenRouter-KI**). Private iOS Debug builds use the bundled key automatically. A manually saved iOS Keychain key overrides the bundled key; UI keys override private build keys on every installed platform.
    Use **Test connection** (**Verbindung testen**) to check API reachability and validate the active key without re-entering it. The result shows the response time or a specific error. This uses `GET /api/v1/key`, sends no learning content, and does not generate an AI evaluation or add a usage entry. It does not test model availability or sufficient credits for inference.
 5. Select a deck, enable **Typed recall** (**Antwort eintippen**), and start a session. Type a non-empty answer and choose **Check answer** (or press Enter for a single-line field, Ctrl/Cmd+Enter for a multiline or formula field). AI feedback shows **OpenRouter** and, when supplied, the actual model ID. Errors keep your answer for retry and never silently grade it locally.
 6. In Settings, open [API Usage](#api-usage-overview) and click **Refresh** to inspect the recorded request, tokens, and reported cost. A successful key validation alone does not prove the chosen model can produce the required response format; the first answer check verifies that.
 
-The in-app key uses Electron's OS-backed secure storage (`openrouter-key.bin`) or the iOS Keychain. It is separate from deck data and exports. To stop using AI, select **Local** (**Lokal**). **Remove stored key** removes only the saved local copy; on iOS a bundled key then becomes active again. Revoke a key in OpenRouter to disable it at the provider.
+The in-app key uses Electron's OS-backed secure storage (`openrouter-key.bin`) or the iOS Keychain. It is separate from deck data and exports. To stop using AI, select **Local** (**Lokal**). **Remove stored key** removes only the saved local copy; AI remains disabled across restarts and updates until explicitly configured or restored. Revoke a key in OpenRouter to disable it at the provider.
 
 #### Configure a local .env file
 
@@ -334,7 +334,7 @@ OPENROUTER_API_KEY=sk-or-v1-PASTE_YOUR_PERSONAL_KEY_HERE
 OPENROUTER_MODEL=openrouter/free
 ```
 
-Fully quit and restart Electron after changing `.env` or the model, then select **OpenRouter AI** in Smart Study. Closing the window alone may leave Electron running on macOS. Desktop builds embed only the model. Configure an installed macOS app through encrypted in-app key storage, or place a local runtime `.env` at `~/Library/Application Support/smartl3arn/.env` and restart.
+In development, fully quit and restart Electron after changing `.env`. Installed apps use the configuration embedded by their private build; changing `.env` requires rebuilding. A key saved through the UI takes precedence and survives updates. Closing the window alone may leave Electron running on macOS.
 
 On a fresh iOS installation, Smart Study selects AI only if the native bridge reports a configured key; otherwise it starts locally. Existing local/AI decisions and the older initialization marker are retained. A status lookup failure leaves a new installation usable locally and never silently changes an existing AI decision.
 
@@ -368,13 +368,13 @@ Desktop and native iOS requests use a **60-second** timeout and allow **4,096 ou
 
 | Symptom | What to check |
 |---|---|
-| AI configuration is unavailable | Use the macOS Electron app or native iOS app; browser and Android do not expose the AI bridge. |
+| AI configuration is unavailable | Use an installed macOS, Windows, iOS or Android app; the browser does not expose the AI bridge. |
 | A key is saved, but checks remain local | Enable **Typed recall**, select **OpenRouter AI**, and submit a non-empty answer. The selected mode appears in the session. |
 | Key rejected | Replace the example placeholder, check that the key is active, and use a regular inference key rather than a management key. |
 | Request blocked | HTTP 403 indicates a permission, policy, or guardrail restriction. Check key/model/provider restrictions; it does not by itself mean the key is invalid. |
 | Credits or spending limit exhausted | HTTP 402 indicates insufficient credits or an exhausted key spending limit. Check the OpenRouter balance and key limit. |
 | No compatible model provider | HTTP 404 can mean that no provider supports all requested parameters. Check the model's supported parameters and structured-output support. The app keeps strict schema routing and avoids a fixed `temperature`, which some reasoning models do not support. |
-| The app keeps using an old key or model | Check the displayed key source. Desktop runtime environment and local `.env` override encrypted storage; packaged keys are ignored. Private iOS Debug builds may still use a development bundle key. Restart after a runtime change, or rebuild after editing the project's `.env`. |
+| The app keeps using an old key or model | Check the displayed key source. UI overrides remain active until explicitly changed. Without an override, a new private build updates the bootstrap key. Restart after a runtime change, or rebuild after editing the project's `.env`. |
 | Rate limit reached | Wait before retrying and check the current OpenRouter/provider quota. Consider another compatible available model. |
 | OpenRouter unavailable | Export the connection logs and inspect the HTTP status, typed provider error, and network code. Check the connection and whether the configured model supports structured outputs. |
 | Invalid evaluation or repeated timeouts | Export the connection logs. Desktop and iOS allow 4,096 output tokens and a 60-second deadline, leaving room for reasoning and the final JSON evaluation. Unsupported JSON schemas or truncated responses can still cause errors; retry or explicitly select local mode. |
@@ -403,7 +403,7 @@ The endpoints are `POST https://openrouter.ai/api/v1/chat/completions` for evalu
 
 ## API usage overview
 
-Open **API Usage** (**API-Verbrauch**) in the navigation to see requests recorded by this macOS or iOS installation, the configured model and key source, successful/failed checks, input/output tokens, cached/reasoning tokens, and reported USD costs. Filter by today, the last 7 or 30 days, or all time, and by the actual returned model. Click **Refresh** to load completed requests; returning to the app refreshes the view too. On phones, history is shown as compact cards.
+Open **API Usage** (**API-Verbrauch**) in the navigation to see requests recorded by this installed desktop or mobile app, the configured model and key source, successful/failed checks, input/output tokens, cached/reasoning tokens, and reported USD costs. Filter by today, the last 7 or 30 days, or all time, and by the actual returned model. Click **Refresh** to load completed requests; returning to the app refreshes the view too. On phones, history is shown as compact cards.
 
 The 10,000-evaluation projection uses the average of requests with reported costs in the current selection. It is an estimate, not a quote or spending limit. Payment fees and taxes are excluded. Unknown costs remain unknown; reported zero cost is treated as free. Cached and reasoning tokens are subsets of the token counts and are not added twice.
 
@@ -721,7 +721,7 @@ swift scripts/generate-native-icons.swift
 This replaces the iOS and Android icon assets. It uses the full-bleed `build/design/brand-kartenfaecher-ios.png` for the opaque 1024px iOS icon, and `build/icon.png` for Android legacy/round icons and adaptive foregrounds at all five densities. Android's adaptive background is configured separately in `android/app/src/main/res/values/ic_launcher_background.xml`.
 
 Start the desktop app with `npm start`. A browser preview runs with `npm run dev`;
-AI evaluation and usage tracking require the macOS desktop or native iOS app; native mobile file exports use the share sheet.
+AI evaluation and usage tracking require the macOS/Windows desktop or native iOS/Android app; native mobile file exports use the share sheet.
 
 For isolated visual captures, run:
 
@@ -735,6 +735,31 @@ writes to the real deck database or sends API requests. Captures go into the ign
 `design-evidence/` directory. Optionally place the selected mockup at
 `design-evidence/reference-original.png` to generate normalized side-by-side
 comparisons. Add `--preview` to keep the example window open after capture.
+
+## Local coding exercises
+
+Run `npm run coding:prepare` once after installing dependencies. It downloads the pinned public Clang 22/WASI toolchain, builds MemFS locally, and prepares the Java 8 runtime and licences. Generated runtimes stay in ignored `build/coding-runtime/`; no credentials enter these assets. Then run `npm run build:web`.
+
+Import `docs/coding-basics.example.json` for examples covering C17, C++17, JavaScript, TypeScript, Java 8, HTML and CSS. These are small syntax/behavior exercises: one console source file, or `index.html` plus `style.css`; no packages, frameworks or project builds. JS/TS expose `console.log`, `print`, `stdin` and `readline()`; browser/Node APIs are unavailable. HTML/CSS exercises are static and do not execute scripts, navigation, forms or external resources.
+
+The same editor is used during guided practice, self-checks, voluntary practice and delayed reviews. Console tests compare stdin/stdout/exit status; HTML/CSS tests inspect DOM structure, text, attributes and computed styles at an 800 × 600 viewport. Expected output is visible, so passing tests is evidence for those cases, not a proof of general correctness. Add representative boundary cases when authoring tasks.
+
+Schema 2 adds optional `activity.coding = { language, files, tests, question? }`. `activity.question` and `task` remain the local comprehension check; `coding.question` can give the separate programming instruction. `console` tests contain `id`, `stdin`, `stdout`, optional `exitCode` (default 0) and `trimEnd` (default false). Web tests use `exists`, `text`, `attribute` or `style`, a `selector`, and `expected`/`property` where applicable. Arbitrary test scripts and file paths are rejected. Schema 1 still imports; new exports use schema 2.
+
+Understanding, successful assisted code and successful independent code are shown separately per objective. A new attempt resets the editor and assistance marker on the same task while preserving prior attempts. Tests and compiler feedback do not count as requested help. Previous AI-only checks are never converted into execution evidence.
+
+Each console test uses a fresh worker/runtime with a 30-second compile budget, 3-second program budget, a 30-second whole-run deadline and 64 KiB output cap. C/C++ program memories and QuickJS are limited to 256 MiB; compiler WASM memories are capped individually at 512 MiB. Java uses conservative guest-allocation guards, not a strict bound on the browser process or total compiler memory. The Java compiler and class library can have substantial startup cost. Workers can be stopped or discarded on navigation. No guest gets host storage, network, app credentials or native bridges.
+
+Native packages include the runtime assets for offline use. Browser production builds register an offline cache for public app/runtime assets; offline use is ready only after installation of that cache completes and storage quota permits it. Development mode does not install a service worker.
+
+Validation commands:
+
+```sh
+npm run test:coding:runtime  # real local compiler/runtime probes
+npm run test:coding:ui      # built app, persistence, reviews and screenshots
+```
+
+Chromium/macOS checks and Android compilation do not certify iOS, Windows, real-device behavior or a hard total-process memory limit. These remain explicit platform acceptance checks; unsupported engines report an unavailable runtime instead of substituting AI grading.
 
 ## UI review gallery
 

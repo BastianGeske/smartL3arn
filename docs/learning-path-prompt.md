@@ -29,7 +29,7 @@ Erstelle einen importierbaren smartL3arn-Lernpfad aus dem Quellmaterial am Ende 
 
 Verwende genau die unten genannten Felder und Typen. Optionale Felder kannst du weglassen. Alle Textfelder müssen Inhalt enthalten, der über Leerraum hinausgeht. Textgrenzen zählen in UTF-16-Codeeinheiten wie bei JavaScript `String.length`.
 
-- **Lernpfad** enthält `format` mit `"smartL3arn.learningPath"`, `schemaVersion` mit der Zahl `1`, `id`, `version` als Ganzzahl von 1 bis 1.000.000.000, `title` (max. 120 Zeichen), `chapters` (1–40 Einträge) und optional `reviewCards` (0–500 Einträge). Ein neuer Lernpfad beginnt bei Version 1. Behalte bei einer Überarbeitung die Pfad-ID bei und erhöhe bei geändertem Inhalt die Version.
+- **Lernpfad** enthält `format` mit `"smartL3arn.learningPath"`, `schemaVersion` mit der Zahl `2`, `id`, `version` als Ganzzahl von 1 bis 1.000.000.000, `title` (max. 120 Zeichen), `chapters` (1–40 Einträge) und optional `reviewCards` (0–500 Einträge). Ein neuer Lernpfad beginnt bei Version 1. Behalte bei einer Überarbeitung die Pfad-ID bei und erhöhe bei geändertem Inhalt die Version.
 - **Kapitel** enthält `id`, `title` (max. 160) und `objectives` (1–12 Lernziele).
 - **Lernziel** enthält `id`, `goal` (max. 400), `evidence` und `source` (je max. 4.000), `explanation` und `example` (je max. 8.000). Befülle `practice` mit der ersten angeleiteten Aufgabe und `practiceExtras` mit 2–5 weiteren Übungen in Lernreihenfolge. Setze `selfCheckSize` auf eine Ganzzahl von 3–6. Liefere in `checks` mindestens `selfCheckSize + 2` und höchstens acht Aufgaben. Die ersten `selfCheckSize` Aufgaben bilden die erste Runde, die folgenden sind Ersatzfälle. Optional sind `opening` mit `question` und `answer` (je max. 4.000 Zeichen) und `reviewChecks` mit 1–3 lokal prüfbaren Aufgaben nach denselben Regeln wie `checks`, ohne `written`.
 - **Aufgabe** enthält `id`, `question`, `task` (Objekt gemäß Aufgabentyp unten), `hint`, `solution` und `feedback`. Die vier Textfelder haben je max. 4.000 Zeichen. Gib im Hinweis einen nächsten Denkschritt. Die Lösung begründet Entscheidungen und zeigt den vollständigen Weg. Formuliere das Feedback als konkreten Selbstprüfschritt, etwa „Vergleiche die Bezugsgröße mit dem Zustand vor der Änderung“. Unterstelle keinen Rechenfehler, den die App bei einer reinen Zahlenantwort nicht sehen kann. Nur Aufgaben in `checks` dürfen zusätzlich `written` enthalten.
@@ -84,3 +84,14 @@ Optionen, Sortierelemente, Paarseiten und Textantworten haben je max. 4.000 Zeic
 
 Quellmaterial
 [Hier Material einfügen]
+
+
+## Ausführbare Coding-Aufgaben (wenn Programmieren zum Quellmaterial gehört)
+
+- Unterstützte Sprachen: `c`, `cpp`, `javascript`, `typescript`, `java`, `html`, `css`. Verwende kleine Aufgaben zu Befehlen, Syntax und Verhalten, keine Projekte oder externen Pakete.
+- Ergänze Aktivitäten in Übung, Selbstkontrolle und reservierter Wiederholung um `coding` mit `language`, `files`, `tests` und optional `question`. Die normale `question` mit lokalem `task` prüft das Verständnis; `coding.question` enthält den eigenständigen Programmierauftrag.
+- Erlaubte Dateien: C `main.c`, C++ `main.cpp`, JS `main.js`, TS `main.ts`, Java `Main.java` (öffentliche Klasse Main), HTML/CSS `index.html` und `style.css`. Insgesamt höchstens 20.000 Zeichen Quelltext.
+- Konsolentests: `{ "id": "fall", "kind": "console", "stdin": "4\n", "stdout": "5\n", "exitCode": 0, "trimEnd": false }`. Verwende 1–12 passende Fälle einschließlich belegbarer Randfälle. JS/TS lesen Zeilen mit `readline()` und schreiben mit `console.log()`; Node-, Netzwerk- und Browser-APIs stehen nicht zur Verfügung.
+- HTML/CSS verwenden deklarative Tests mit `kind` aus `exists`, `text`, `attribute`, `style`, dazu `selector`, gegebenenfalls `property` und `expected`. Keine ausführbaren Testskripte oder aktiven Webinhalte. Beispiel: `{ "id": "farbe", "kind": "style", "selector": "main", "property": "color", "expected": "rgb(255, 0, 0)" }`.
+- `solution` zeigt eine vollständige Lösung, Startdateien lassen die entscheidende Lernleistung offen. Verwende `requiredEvidence: "code"` für Coding-Lernziele. Jeder Check eines solchen Lernziels braucht `coding` oder eine ausdrücklich als KI-Codeprüfung gekennzeichnete schriftliche Variante; für echte Ausführungsnachweise verwende `coding`.
+- Siehe `docs/coding-basics.example.json` für die vollständige Struktur. Die App unterscheidet Verständnis, unterstützte Lösung und selbstständig bestandene Tests. Behaupte keine ausgeführten Tests, die du nicht tatsächlich ausgeführt hast.

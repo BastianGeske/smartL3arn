@@ -173,8 +173,27 @@ function graded(row: SavedPath, result: PathAnswerResult, feedback: string): Pro
 export function gradeLocal(row: SavedPath, answer: StudyResponse): Progress {
   const { activity } = position(row), p = row.progress
   if (!activity || p.mode !== 'local' || p.outcome !== 'open' || !completeOrderingCheck(row, answer)) return p
+  if (activity.coding) {
+    const result = localPathResult(activity, answer, p.help !== 'none')
+    return { ...recordAttempt(p, position(row).goal!, activity, result, p.phase === 'practice' ? 'practice' : 'check'),
+      draft: answer, result: p.selfCheck ? undefined : result, feedback: t(result.verdict === 'correct' ? 'path.correct' : 'path.incomplete') }
+  }
   const result = localPathResult(activity, answer, p.help !== 'none' || position(row).goal?.requiredEvidence === 'code' && p.phase === 'check')
   return graded({ ...row, progress: { ...p, draft: answer } }, result, result.verdict === 'correct' ? activity.solution : activity.feedback)
+}
+
+export function gradeCoding(row: SavedPath, expected: string, result: PathAnswerResult): Progress {
+  const { activity } = position(row)
+  if (!activity?.coding || !result.code || result.activityId !== activity.id || row.progress.outcome !== 'open' || attemptKey(row) !== expected) return row.progress
+  return graded(row, { ...result, assisted: result.assisted || row.progress.help !== 'none' }, '')
+}
+export function retryCoding(row: SavedPath): Progress {
+  const { activity } = position(row), p = row.progress
+  if (!activity?.coding) return p
+  const { result: _previous, ...rest } = p
+  const answers = p.selfCheck?.answers
+  return { ...rest, help: 'none', outcome: 'open', feedback: '', attempt: p.attempt + 1,
+    ...(p.selfCheck && answers?.at(-1)?.activityId === activity.id ? { selfCheck: { ...p.selfCheck, answers: answers.slice(0, -1) } } : {}) }
 }
 
 const latexTextCommands = new Set([

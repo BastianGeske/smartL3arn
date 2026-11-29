@@ -36,3 +36,19 @@ test('unexpected windows, navigation, webviews and permission requests are block
   request(null, 'camera', allowed => assert.equal(allowed, false))
   assert.equal(check(), false)
 })
+test('renderer requests cannot read native build keys, escape web-dist, or use the network', () => {
+  let request
+  configureWindowSecurity({ webContents: {
+    setWindowOpenHandler() {}, on() {},
+    session: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {},
+      webRequest: { onBeforeRequest: (_filter, handler) => { request = handler } } },
+  } }, url)
+  const allowed = target => { let cancel; request({ url: target }, result => { cancel = result.cancel }); return !cancel }
+  assert.equal(allowed('file:///application/web-dist/assets/editor.js'), true)
+  assert.equal(allowed('file:///application/web-dist/coding-runtime/clang22-noeh'), true)
+  assert.equal(allowed('file:///application/openrouter-build-config.json'), false)
+  assert.equal(allowed('file:///application/web-dist/%2e%2e/openrouter-build-config.json'), false)
+  assert.equal(allowed('file:///application/web-dist/..%2fopenrouter-build-config.json'), false)
+  assert.equal(allowed('https://example.com'), false)
+  assert.equal(allowed('about:srcdoc'), true)
+})

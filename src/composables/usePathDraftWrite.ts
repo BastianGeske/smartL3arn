@@ -36,13 +36,13 @@ export function usePathDraftWrite<Edit extends { backup?: DraftBackup }>(
     return inFlight?.promise
   }
   async function flush() {
-    while (!disposed && (pending || inFlight)) {
+    while (pending || inFlight) {
       cancelTimer()
       await writePending()
     }
   }
   async function saveAfterPause(edit: Edit) {
-    await inFlight?.promise.catch(() => { /* The write's caller reports its failure. */ })
+    if (inFlight) await inFlight.promise.catch(() => { /* The write's caller reports its failure. */ })
     if (!disposed && pending === edit) await writePending()
   }
   function queue(edit: Edit) {
@@ -65,6 +65,7 @@ export function usePathDraftWrite<Edit extends { backup?: DraftBackup }>(
   window.addEventListener('pagehide', onPageHide)
   document.addEventListener('visibilitychange', onVisibilityChange)
   onBeforeUnmount(() => {
+    void flush().catch(report)
     disposed = true
     cancelTimer()
     updateWarning()

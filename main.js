@@ -108,15 +108,11 @@ function getCredentialResolver() {
 }
 
 handle('ai:status', async () => {
-  if (process.platform !== 'darwin') {
-    return { available: false, configured: false, credentialSource: null };
-  }
   return { available: true, ...await getCredentialResolver().status(), model: getCredentialResolver().model };
 });
 
 let testingConnection = false;
 handle('ai:test-connection', async () => {
-  if (process.platform !== 'darwin') return { ok: false, reason: 'unavailable' };
   if (testingConnection) return { ok: false, reason: 'rate-limit' };
   testingConnection = true;
   try {
@@ -137,7 +133,7 @@ handle('ai:test-connection', async () => {
 handle('ai:save-key', async (_event, apiKey) => {
   try {
     await getOpenRouterClient().validateKey(apiKey, { credentialSource: 'provided' });
-    await getCredentialStore().write(String(apiKey).trim());
+    await getCredentialResolver().save(String(apiKey).trim());
     return { ok: true };
   } catch (error) {
     await recordDiagnostic({
@@ -151,11 +147,15 @@ handle('ai:save-key', async (_event, apiKey) => {
 
 handle('ai:remove-key', async () => {
   try {
-    await getCredentialStore().remove();
+    await getCredentialResolver().remove();
     return { ok: true };
   } catch (error) {
     return publicError(error);
   }
+});
+
+handle('ai:restore-build-key', async () => {
+  try { await getCredentialResolver().restore(); return { ok: true }; } catch (error) { return publicError(error); }
 });
 
 let usageStore;

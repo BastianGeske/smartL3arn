@@ -1,106 +1,72 @@
 'use strict'
-
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
 const { createCredentialResolver } = require('./credentials.cjs')
-
-function setup(context, content, env = {}, bundled) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'smartl3arn-env-test-'))
-  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-  const envPath = path.join(directory, '.env')
-  if (content !== undefined) fs.writeFileSync(envPath, content)
-  const buildConfigPath = path.join(directory, 'openrouter-build-config.json')
-  if (bundled !== undefined) fs.writeFileSync(buildConfigPath, JSON.stringify(bundled))
-  let stored = 'encrypted-settings-key'
-  const store = {
-    has: async () => Boolean(stored),
-    read: async () => stored,
-    remove: async () => { stored = null },
-  }
-  return { resolver: createCredentialResolver({ env, envPath, buildConfigPath, store }), store, buildConfigPath }
+function fixture(t, raw = null) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'smartl3arn-credentials-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  let value = raw
+  const store = { read: async () => value, write: async next => { value = next } }
+  const buildConfigPath = path.join(root, 'config.json')
+  const envPath = path.join(root, '.env')
+  const build = (key, model = 'test/model') => fs.writeFileSync(buildConfigPath, JSON.stringify({ privateBuild: 1, OPENROUTER_API_KEY: key, OPENROUTER_MODEL: model }))
+  const resolver = (env = {}) => createCredentialResolver({ env, envPath, buildConfigPath: fs.existsSync(buildConfigPath) ? buildConfigPath : undefined, store })
+  return { store, build, resolver, envPath, buildConfigPath }
 }
-
-test('process environment wins over .env and encrypted storage without exposing the key in status', async (context) => {
-  const { resolver } = setup(context, 'OPENROUTER_API_KEY=file-key', { OPENROUTER_API_KEY: ' process-key ' })
-  assert.equal(await resolver.read(), 'process-key')
-  assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'environment' })
+test('first installation persists the private build key without exposing it in status', async t => {
+  const f = fixture(t); f.build('build-key')
+  assert.equal(await f.resolver().read(), 'build-key')
+  assert.deepEqual(await f.resolver().status(), { configured: true, credentialSource: 'bundled' })
+  assert.equal(JSON.parse(await f.store.read()).source, 'build')
 })
-
-test('loads quoted .env values with comments, ahead of encrypted storage', async (context) => {
-  const { resolver } = setup(context, '# Local configuration\nOPENROUTER_API_KEY="file-key" # comment\n', { OPENROUTER_API_KEY: ' ' })
-  assert.equal(await resolver.read(), 'file-key')
-  assert.equal((await resolver.status()).credentialSource, 'environment')
+test('an update replaces build-managed keys but preserves a user override', async t => {
+  const f = fixture(t); f.build('first'); await f.resolver().read()
+  f.build('second'); assert.equal(await f.resolver().read(), 'second')
+  await f.resolver().save('ui-key'); f.build('third')
+  assert.equal(await f.resolver({ OPENROUTER_API_KEY: 'runtime-key' }).read(), 'ui-key')
+  assert.deepEqual(await f.resolver().status(), { configured: true, credentialSource: 'stored' })
 })
-
-test('missing and blank .env fall back to encrypted storage', async (context) => {
-  for (const content of [undefined, 'OPENROUTER_API_KEY=\n', 'OPENROUTER_API_KEY="   "']) {
-    const { resolver, store } = setup(context, content)
-    assert.equal(await resolver.read(), 'encrypted-settings-key')
-    assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'stored' })
-    await store.remove()
-    assert.equal(await resolver.read(), null)
-    assert.deepEqual(await resolver.status(), { configured: false, credentialSource: null })
-  }
+test('an installed app uses its build configuration instead of runtime environment overrides', async t => {
+  const f = fixture(t); f.build('private-build-key', 'private/model')
+  const resolver = f.resolver({ OPENROUTER_API_KEY: 'runtime-key', OPENROUTER_MODEL: 'runtime/model' })
+  assert.equal(await resolver.read(), 'private-build-key'); assert.equal(resolver.model, 'private/model')
 })
-
-test('removing a stored key leaves an environment key configured', async (context) => {
-  const { resolver, store } = setup(context, 'OPENROUTER_API_KEY=file-key')
-  await store.remove()
-  assert.equal(await resolver.read(), 'file-key')
-  assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'environment' })
+test('removal survives restart and updates; explicit restore uses the latest build key', async t => {
+  const f = fixture(t); f.build('first'); await f.resolver().read(); await f.resolver().remove()
+  f.build('second'); const updated = f.resolver()
+  assert.equal(await updated.read(), null)
+  assert.deepEqual(await updated.status(), { configured: false, credentialSource: null })
+  await updated.restore(); assert.equal(await updated.read(), 'second')
 })
-
-test('resolves model from process environment, then .env, then default', (context) => {
-  const cases = [
-    ['OPENROUTER_MODEL=file/model', { OPENROUTER_MODEL: ' process/model ' }, 'process/model'],
-    ['OPENROUTER_MODEL=" file/model "', { OPENROUTER_MODEL: ' ' }, 'file/model'],
-    ['OPENROUTER_MODEL=" "', {}, 'openrouter/free'],
-    [undefined, {}, 'openrouter/free'],
-  ]
-  for (const [content, env, expected] of cases) {
-    assert.equal(setup(context, content, env).resolver.model, expected)
-  }
+test('legacy encrypted raw keys remain user-owned', async t => {
+  const f = fixture(t, 'legacy-ui-key'); f.build('build-key')
+  assert.equal(await f.resolver().read(), 'legacy-ui-key')
+  assert.equal((await f.resolver().status()).credentialSource, 'stored')
 })
-
-test('ignores legacy packaged credentials and uses secure storage', async (context) => {
-  const { resolver } = setup(context, undefined, {}, {
-    OPENROUTER_API_KEY: ' bundled-key ',
-    OPENROUTER_MODEL: ' bundled/model ',
-  })
-  assert.equal(await resolver.read(), 'encrypted-settings-key')
-  assert.equal(resolver.model, 'bundled/model')
-  assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'stored' })
+test('removed build configurations do not retain stale build keys', async t => {
+  const f = fixture(t); f.build('old'); await f.resolver().read(); f.build('')
+  assert.equal(await f.resolver().read(), null)
+  assert.equal(f.resolver().model, 'test/model')
 })
-
-test('runtime environment and local .env can override the packaged key and model', async (context) => {
-  const bundled = { OPENROUTER_API_KEY: 'bundled-key', OPENROUTER_MODEL: 'bundled/model' }
-  const cases = [
-    [undefined, { OPENROUTER_API_KEY: 'process-key', OPENROUTER_MODEL: 'process/model' }, 'process-key', 'process/model'],
-    ['OPENROUTER_API_KEY=local-key\nOPENROUTER_MODEL=local/model', {}, 'local-key', 'local/model'],
-  ]
-  for (const [content, env, expectedKey, expectedModel] of cases) {
-    const { resolver } = setup(context, content, env, bundled)
-    assert.equal(await resolver.read(), expectedKey)
-    assert.equal(resolver.model, expectedModel)
-    assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'environment' })
-  }
+test('development environment bootstraps once and UI changes take precedence', async t => {
+  const f = fixture(t)
+  const resolver = f.resolver({ OPENROUTER_API_KEY: 'file-key', OPENROUTER_MODEL: 'local/model' })
+  assert.equal(await resolver.read(), 'file-key'); assert.equal(resolver.model, 'local/model')
+  await resolver.save('ui-key'); assert.equal(await resolver.read(), 'ui-key')
 })
-
-test('removing encrypted storage cannot reactivate a legacy packaged key', async (context) => {
-  const { resolver, store } = setup(context, undefined, {}, { OPENROUTER_API_KEY: 'bundled-key' })
-  await store.remove()
-  assert.equal(await resolver.read(), null)
-  assert.deepEqual(await resolver.status(), { configured: false, credentialSource: null })
+test('unmarked legacy packaged keys remain ignored', async t => {
+  const f = fixture(t)
+  fs.writeFileSync(f.buildConfigPath, JSON.stringify({ OPENROUTER_API_KEY: 'legacy-package-key', OPENROUTER_MODEL: 'test/model' }))
+  assert.equal(await f.resolver().read(), null)
 })
-
-test('a model-only build still uses the encrypted settings key', async (context) => {
-  const { resolver } = setup(context, undefined, {}, {
-    OPENROUTER_API_KEY: ' ', OPENROUTER_MODEL: 'bundled/model',
-  })
-  assert.equal(await resolver.read(), 'encrypted-settings-key')
-  assert.equal(resolver.model, 'bundled/model')
-  assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'stored' })
+test('secure storage failure cannot silently fall back to an unprotected key', async t => {
+  const f = fixture(t); f.build('build-key'); f.store.write = async () => { throw new Error('storage unavailable') }
+  await assert.rejects(f.resolver().read(), /storage unavailable/)
+})
+test('concurrent initialization and removal leave credentials disabled', async t => {
+  const f = fixture(t); f.build('build-key'); const resolver = f.resolver()
+  await Promise.all([resolver.read(), resolver.remove()]); assert.equal(await resolver.read(), null)
 })

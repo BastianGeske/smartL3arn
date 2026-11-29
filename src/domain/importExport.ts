@@ -139,7 +139,8 @@ export function csvEscape(value: unknown): string {
 }
 
 export function backupJson(data: AppData | Deck): string {
-  const raw = JSON.stringify(data)
+  const output = 'decks' in data && data.learningPaths ? { ...data, learningPaths: data.learningPaths.map(row => ({ ...row, content: { ...row.content, schemaVersion: 2 } })) } : data
+  const raw = JSON.stringify(output)
   checkDataSize(raw)
   return raw
 }

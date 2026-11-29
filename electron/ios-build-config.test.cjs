@@ -30,12 +30,12 @@ test('environment overrides .env and missing model defaults to free routing', as
   assert.deepEqual(config, { OPENROUTER_API_KEY: 'env-key', OPENROUTER_MODEL: 'openrouter/free' })
 })
 
-test('Release removes an existing Debug credential even when a key is configured', async t => {
+test('local private Release builds include the same credential as Debug', async t => {
   const options = await fixture(t)
   options.env = { OPENROUTER_API_KEY: 'test-key' }
   await embedIosOpenRouterConfig(options)
-  assert.deepEqual(await embedIosOpenRouterConfig({ ...options, configuration: 'Release' }), { configured: false })
-  await assert.rejects(fs.access(path.join(options.resourcesDir, 'openrouter-private-build.json')), { code: 'ENOENT' })
+  assert.deepEqual(await embedIosOpenRouterConfig({ ...options, configuration: 'Release' }), { configured: true })
+  assert.equal(JSON.parse(await fs.readFile(path.join(options.resourcesDir, 'openrouter-private-build.json'), 'utf8')).OPENROUTER_API_KEY, 'test-key')
 })
 
 test('missing key removes stale configuration and missing .env is allowed', async t => {

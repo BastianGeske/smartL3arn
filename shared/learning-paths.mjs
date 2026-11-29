@@ -1,5 +1,6 @@
 import { normalizeTask } from './tasks.mjs'
 import { criterionResults } from './rubric.mjs'
+import { codingFingerprint, normalizeCoding, normalizeCodingFiles } from './coding.mjs'
 
 function expect(condition, field) {
   if (!condition) throw new Error('Invalid learning path · ' + field)
@@ -64,6 +65,10 @@ function activity(v, seen, check) {
   const result = { id: id(v.id, seen, 'activity.id'), question, task, hint: string(v.hint, 'hint'),
     solution: string(v.solution, 'solution'), feedback: string(v.feedback, 'feedback') }
   if (v.skillGroup !== undefined) result.skillGroup = string(v.skillGroup, 'skillGroup', 80)
+  if (v.coding !== undefined) {
+    expect(v.written === undefined, 'coding and written variants are separate activities')
+    result.coding = normalizeCoding(v.coding)
+  }
   if (v.written !== undefined) {
     expect(check, 'written check')
     result.written = written(v.written)
@@ -77,7 +82,7 @@ export function missingSource(v) {
 }
 export function normalizePath(v) {
   object(v, 'content')
-  expect(v.format === 'smartL3arn.learningPath' && v.schemaVersion === 1, 'format / schemaVersion')
+  expect(v.format === 'smartL3arn.learningPath' && [1, 2].includes(v.schemaVersion), 'format / schemaVersion')
   const seen = new Set(), objectives = new Set()
   const chapters = list(v.chapters, 'chapters', 1, 40).map(c => ({
     id: id(c?.id, seen, 'chapter.id'), title: string(c.title, 'chapter.title', 160),
@@ -93,12 +98,15 @@ export function normalizePath(v) {
       expect(selfCheckSize === undefined || selfCheckSize <= 6 && checks.length >= selfCheckSize + 2, 'selfCheckSize / reserve checks')
       if (o.requiredEvidence !== undefined) {
         expect(o.requiredEvidence === 'code', 'requiredEvidence')
-        expect(checks.every(a => a.written?.input === 'code' && a.written.language), 'code evidence checks')
+        expect(checks.every(a => a.coding || a.written?.input === 'code' && a.written.language), 'code evidence checks')
       }
       const reviewChecks = o.reviewChecks === undefined ? undefined : list(o.reviewChecks, 'reviewChecks', 1, 3).map(a => {
         expect(a && a.written === undefined, 'reviewChecks.local')
         return activity(a, seen, true)
       })
+      if (o.requiredEvidence === 'code' && [practice, ...(practiceExtras ?? []), ...checks, ...(reviewChecks ?? [])].some(a => a.coding)) {
+        expect(checks.every(a => a.coding) && (reviewChecks ?? []).every(a => a.coding), 'executable code evidence checks')
+      }
       const opening = o.opening === undefined ? undefined : {
         question: string(o.opening?.question, 'opening.question'), answer: string(o.opening?.answer, 'opening.answer')
       }
@@ -117,7 +125,8 @@ export function normalizePath(v) {
     return { id: id(c.id, seen, 'reviewCard.id'), objectiveId: c.objectiveId,
       front: string(c.front, 'front'), back: string(c.back, 'back') }
   })
-  return { format: v.format, schemaVersion: 1, id: id(v.id, new Set(), 'id'), version: number(v.version, 'version', 1),
+  expect(v.schemaVersion === 2 || chapters.every(c => c.objectives.every(o => [o.practice, ...(o.practiceExtras ?? []), ...o.checks, ...(o.reviewChecks ?? [])].every(a => !a.coding))), 'coding requires schema 2')
+  return { format: v.format, schemaVersion: v.schemaVersion, id: id(v.id, new Set(), 'id'), version: number(v.version, 'version', 1),
     title: string(v.title, 'title', 120), chapters, reviewCards }
 }
 export const pathKey = p => p.id + '@' + p.version
@@ -268,7 +277,11 @@ function answerResult(value, activity, construct) {
   const verdict = choice(v.verdict, 'answer verdict', ['correct','partial','incorrect','revealed'])
   expect(verdict !== 'revealed' || v.assisted, 'revealed answer')
   const result = { activityId: activity.id, verdict, assisted: v.assisted }
-  if (v.prose !== undefined) {
+  if (v.code !== undefined) {
+    expect(activity.coding && v.prose === undefined && v.response === undefined, 'coding answer')
+    result.code = codingEvidence(v.code, activity)
+    expect(['correct', 'incorrect'].includes(verdict) && (verdict === 'correct') === result.code.passed, 'coding result')
+  } else if (v.prose !== undefined) {
     expect(activity.written && v.response === undefined, 'written answer result')
     result.prose = string(v.prose, 'answer prose', 4000, verdict === 'revealed')
     if (verdict !== 'revealed') {
@@ -282,6 +295,15 @@ function answerResult(value, activity, construct) {
     else expect(verdict === 'revealed', 'answer result response')
   }
   return result
+}
+function codingEvidence(v, activity) {
+  object(v, 'coding evidence')
+  const files = normalizeCodingFiles(v.files)
+  expect(Object.keys(files).sort().join() === Object.keys(activity.coding.files).sort().join(), 'coding file set')
+  expect(typeof v.passed === 'boolean', 'coding passed')
+  expect(v.fingerprint === codingFingerprint(activity.coding, files), 'stale coding evidence')
+  return { files, passed: v.passed, runtime: string(v.runtime, 'runtime', 100),
+    fingerprint: string(v.fingerprint, 'coding fingerprint', 400000) }
 }
 function selfCheckRound(value, goal) {
   const v = object(value, 'selfCheck')
@@ -363,6 +385,21 @@ function progress(v, content) {
   const result = { ...studyStep(v, current), ...reviewProgress(v, goals, passed),
     passed: goals.filter(g => passed.includes(g.id)).map(g => g.id),
     attempt: number(v.attempt, 'attempt'), transferred: [...transferred], practiceOnly: [...practiceOnly]
+  }
+  if (v.codingDrafts !== undefined) {
+    const activities = new Map(goals.flatMap(g => [...practiceCases(g), ...g.checks, ...(g.reviewChecks ?? [])]).filter(a => a.coding).map(a => [a.id, a]))
+    const seen = new Set()
+    result.codingDrafts = list(v.codingDrafts, 'coding drafts', 0, activities.size * 3).map(d => {
+      const activity = activities.get(d?.activityId)
+      const scope = choice(d.scope, 'coding scope', ['practice', 'check', 'review'])
+      const key = scope + ':' + d.activityId
+      expect(activity && !seen.has(key), 'coding draft activity'); seen.add(key)
+      const files = normalizeCodingFiles(d.files)
+      expect(Object.keys(files).sort().join() === Object.keys(activity.coding.files).sort().join(), 'coding files')
+      expect(Object.hasOwn(files, d.selected) && typeof d.assisted === 'boolean', 'coding draft selection')
+      return { activityId: activity.id, scope, files, selected: d.selected, assisted: d.assisted,
+        attempt: number(d.attempt, 'coding attempt'), fingerprint: string(d.fingerprint, 'coding task fingerprint', 200000) }
+    })
   }
   if (v.contacts !== undefined) {
     const seen = new Set()

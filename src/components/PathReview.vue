@@ -15,6 +15,9 @@ import PathFeedback from './PathFeedback.vue'
 import MathContent from './MathContent.vue'
 import TaskQuestion from './TaskQuestion.vue'
 import TaskResponse from './TaskResponse.vue'
+import CodingActivity from './CodingActivity.vue'
+import { gradeCodingReview } from '../domain/pathReview'
+import type { PathAnswerResult } from '../../shared/learning-paths.mjs'
 
 const emit = defineEmits<{pause: []}>()
 const props = defineProps<{ row: SavedPath }>()
@@ -27,6 +30,9 @@ const busy = ref(false), message = ref(''), explanationOpen = ref(false)
 const explanationHeading = ref<HTMLElement>(), taskArea = ref<HTMLElement>()
 let previousAnswerControl: HTMLElement | undefined
 const heading = ref<HTMLHeadingElement>(), result = ref<InstanceType<typeof PathFeedback>>()
+const coding = ref<InstanceType<typeof CodingActivity>>()
+function checkCoding(result: PathAnswerResult) { return change(row => gradeCodingReview(row, result)) }
+function restartCoding() { return change(({ progress }) => ({ ...progress, reviewSession: { ...progress.reviewSession!, outcome: 'open', retry: true, assisted: false, hintRevealed: false } })) }
 const feedback = computed(() => session.value?.outcome !== 'open' && activity.value
   ? localPathResult(activity.value, session.value.draft, session.value.assisted, session.value.revealed) : undefined)
 onMounted(() => heading.value?.focus())
@@ -79,6 +85,7 @@ if (recovered) {
   recover({ patch: recovered.patch, backup: recovered, recovered: true, token: token.value })
 }
 async function beforeLeave() {
+  if (await coding.value?.saveBeforeLeaving() === false) return false
   try { await flush() } catch (error) { report(error); return false }
 }
 async function pause() {
@@ -138,7 +145,7 @@ async function backToAnswer() {
       </div>
       <button class="btn btn-quiet btn-sm" :disabled="busy" @click="pause">{{ t('path.pauseReview') }}</button>
     </header>
-    <button v-if="!explanationOpen" class="btn btn-secondary btn-sm path-review-lesson" :disabled="busy" @click="consultLesson">{{ t('path.reread') }}</button>
+    <button v-if="!explanationOpen && !activity.coding" class="btn btn-secondary btn-sm path-review-lesson" :disabled="busy" @click="consultLesson">{{ t('path.reread') }}</button>
     <section v-if="explanationOpen && pos.goal" class="path-explanation">
       <h3 ref="explanationHeading" tabindex="-1">{{ t('path.lesson') }}</h3>
       <MathContent :text="pos.goal.explanation" format-bold />
@@ -149,6 +156,8 @@ async function backToAnswer() {
     <div v-show="!explanationOpen" ref="taskArea" class="path-task-panel">
     <p v-if="session.assisted">{{ t('path.retention.exposure') }}</p>
     <p v-if="pos.goal?.requiredEvidence === 'code'">{{ t('path.code.required') }}</p>
+    <CodingActivity v-if="activity.coding && pos.goal" :key="token" ref="coding" :row="row" :objective="pos.goal" :activity="activity" scope="review" :disabled="busy || session.outcome !== 'open'" :allow-restart="!busy" @submit="checkCoding" @restart="restartCoding" />
+    <template v-else>
     <TaskQuestion v-if="activity.task.kind !== 'cloze'" :card="{front:activity.question, task:activity.task}" interactive format-bold />
     <TaskResponse :key="token" :front="activity.question" :task="activity.task" :model-value="answer" construct-order
       :disabled="busy || session.outcome !== 'open'" format-bold @update:model-value="edit" @submit="submit()" />
@@ -165,9 +174,10 @@ async function backToAnswer() {
         </div>
       </div>
     </template>
-    <template v-else>
+    </template>
+    <template v-if="session.outcome !== 'open'">
       <p>{{ pos.goal?.goal }} · {{ t(`path.case.${session.caseType}`) }}</p>
-      <PathFeedback v-if="feedback" ref="result" :activity="activity" :result="feedback" />
+      <PathFeedback v-if="feedback && !activity.coding" ref="result" :activity="activity" :result="feedback" />
       <div class="path-actions">
         <button class="btn btn-primary" :disabled="busy" @click="change(row => nextReview(row))">{{ t(session.queue.length > 1 ? 'path.nextReview' : 'path.finishReview') }}</button>
         <button v-if="!session.retry && (session.assisted || session.outcome === 'incorrect')" class="btn btn-secondary" :disabled="busy"

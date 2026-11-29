@@ -16,6 +16,12 @@ import { defaultCover } from '../domain/deckCovers'
 import { isDeckCoverId, type DeckCoverId } from '../../shared/deck-covers.mjs'
 import { planJsonSupplement, supplementSource, SupplementError } from '../domain/jsonSupplement'
 
+const contentFingerprint = (content: SavedPath['content']) => JSON.stringify({ ...content, schemaVersion: 2 })
+function savedFingerprint(row: SavedPath) {
+  const normalized = normalizePaths([row])[0]!
+  return JSON.stringify({ ...normalized, content: { ...normalized.content, schemaVersion: 2 } })
+}
+
 export const useLibraryStore = defineStore('library', () => {
   const data = ref<AppData>({ decks: [] })
   const ready = ref(false)
@@ -188,7 +194,7 @@ export const useLibraryStore = defineStore('library', () => {
     for (const row of restored) {
       const existing = paths.find(entry => pathKey(entry.content) === pathKey(row.content))
       if (!existing) paths.push(row)
-      else if (JSON.stringify(normalizePaths([existing])[0]) !== JSON.stringify(normalizePaths([row])[0])) throw new Error(t('path.restoreConflict'))
+      else if (savedFingerprint(existing) !== savedFingerprint(row)) throw new Error(t('path.restoreConflict'))
     }
     const previous = data.value.decks
     const ids = new Set(previous.map(deck => deck.id))
@@ -249,7 +255,7 @@ export const useLibraryStore = defineStore('library', () => {
     const paths = data.value.learningPaths || []
     const existing = paths.find(entry => pathKey(entry.content) === key)
     if (existing) {
-      if (JSON.stringify(existing.content) !== JSON.stringify(content)) throw new Error(t('path.versionConflict'))
+      if (contentFingerprint(existing.content) !== contentFingerprint(content)) throw new Error(t('path.versionConflict'))
       return key
     }
     const next = [...paths, { content, progress: freshProgress() }]

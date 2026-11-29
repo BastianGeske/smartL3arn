@@ -1,6 +1,6 @@
 import { contactedToday, recordAttempt, recordContact } from './pathEvidence'
 import { localPathResult } from './pathFeedback'
-import type { Objective, ObjectiveReview, Progress, SavedPath } from '../../shared/learning-paths.mjs'
+import type { Objective, ObjectiveReview, PathAnswerResult, Progress, SavedPath } from '../../shared/learning-paths.mjs'
 import { parseNumeric } from '../../shared/tasks.mjs'
 import { daysBetweenIsoDates, todayStr } from './dates'
 import { scheduleCard } from './scheduling/fsrs'
@@ -134,5 +134,23 @@ export function gradeReview(row: SavedPath, value: StudyResponse, reveal = false
     ...(eligible ? { retention: 'confirmed' as const, confirmedOn: today } : !correct || assisted ? { retention: 'reinforce' as const } : {}),
     ...(previous && { gapDays: Math.max(0, daysBetweenIsoDates(previous, today)) }),
     lastCase: session.caseType, lastResult: assisted ? 'assisted' : correct ? 'independent' : 'missed' })
+  return updated
+}
+
+export function gradeCodingReview(row: SavedPath, result: PathAnswerResult, today = todayStr()): Progress {
+  const { session, goal, activity } = reviewPosition(row)
+  if (!session || session.outcome !== 'open' || !activity?.coding || !goal || result.activityId !== activity.id || !result.code) return row.progress
+  const correct = result.verdict === 'correct'
+  const reviewAssisted = result.assisted || session.assisted || contactedToday(row.progress, goal.id, today)
+  const record = row.progress.reviews!.find(r => r.objectiveId === goal.id)!
+  const eligible = correct && !reviewAssisted && !!record.learnedOn && record.learnedOn < today && (!record.lastReview || record.lastReview < today)
+  const attempted = recordAttempt(row.progress, goal, activity, result, 'review', today, eligible && !session.retry)
+  const updated = { ...attempted, reviewSession: { ...session, assisted: reviewAssisted, outcome: correct ? 'correct' as const : 'incorrect' as const } }
+  if (session.retry) return updated
+  const scheduled = scheduleCard(record, eligible ? 2 : 0, today)
+  updated.reviews = replaceRecord(updated, { ...record, dueDate: scheduled.dueDate, lastReview: scheduled.lastReview,
+    stability: scheduled.stability, difficulty: scheduled.difficulty, repetitions: scheduled.repetitions,
+    ...(!record.learnedOn && { learnedOn: today }), retention: eligible ? 'confirmed' : 'reinforce',
+    ...(eligible && { confirmedOn: today }), lastCase: session.caseType, lastResult: reviewAssisted ? 'assisted' : correct ? 'independent' : 'missed' })
   return updated
 }

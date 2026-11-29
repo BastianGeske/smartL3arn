@@ -36,8 +36,6 @@ const aiTesting = ref(false)
 const aiResponseTime = ref<number | null>(null)
 const aiLoading = ref(Boolean(ai))
 const aiMessage = ref<TranslationKey | ''>('')
-const fixedKeyActive = computed(() => Capacitor.getPlatform() !== 'ios'
-  && (aiStatus.value.credentialSource === 'environment' || aiStatus.value.credentialSource === 'bundled'))
 
 const selectedDecks = computed(() => settings.smartConfig.deckIds
   .map((id) => library.deckById(id))
@@ -177,6 +175,17 @@ async function removeApiKey(): Promise<void> {
   } else {
     aiMessage.value = 'ai.removeFailed'
   }
+}
+async function restoreBuildKey(): Promise<void> {
+  if (!ai?.restoreBuildKey || aiBusy.value) return
+  aiBusy.value = true
+  try {
+    const result = await ai.restoreBuildKey()
+    if (!result.ok) { aiMessage.value = 'ai.saveFailed'; return }
+    aiStatus.value = await ai.getAiStatus()
+    aiMessage.value = aiStatus.value.configured ? 'ai.saved' : 'ai.notConfigured'
+  } catch { aiMessage.value = 'ai.saveFailed' }
+  finally { aiBusy.value = false }
 }
 
 function isSelected(deckId: string): boolean {
@@ -359,9 +368,9 @@ async function start(): Promise<void> {
                 <p class="ai-privacy-note">{{ t('ai.connectionHint') }}</p>
                 <form class="ai-key-form" @submit.prevent="saveApiKey">
                   <p v-if="aiStatus.model" class="ai-status-message">{{ t('usage.configured') }} <strong>{{ aiStatus.model }}</strong></p>
-                  <p v-if="Capacitor.getPlatform() === 'ios' && aiStatus.credentialSource === 'bundled'" class="ai-privacy-note">{{ t('ai.privateBuildHint') }}</p>
+                  <p v-if="aiStatus.credentialSource === 'bundled'" class="ai-privacy-note">{{ t('ai.privateBuildHint') }}</p>
                   <label class="field-label" for="openrouter-key">
-                    {{ fixedKeyActive ? t('ai.fallbackKey') : aiStatus.configured ? t('ai.replaceKey') : t('ai.key') }}
+                    {{ aiStatus.configured ? t('ai.replaceKey') : t('ai.key') }}
                   </label>
                   <input
                     id="openrouter-key"
@@ -377,12 +386,13 @@ async function start(): Promise<void> {
                       {{ aiBusy ? t('common.wait') : t('ai.validateSave') }}
                     </button>
                     <button
-                      v-if="aiStatus.configured && (Capacitor.getPlatform() !== 'ios' || aiStatus.credentialSource === 'stored')"
+                      v-if="aiStatus.configured"
                       class="btn btn-quiet btn-sm"
                       type="button"
                       :disabled="aiBusy"
                       @click="removeApiKey"
                     >{{ t('ai.removeKey') }}</button>
+                    <button v-if="ai?.restoreBuildKey && aiStatus.credentialSource !== 'bundled'" class="btn btn-secondary btn-sm" type="button" :disabled="aiBusy" @click="restoreBuildKey">{{ t('ai.restoreBuildKey') }}</button>
                   </div>
                 </form>
               </template>

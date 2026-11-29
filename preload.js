@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('smartL3arn', {
   getApiUsage: () => ipcRenderer.invoke('ai:usage'),
   getAiDiagnostics: () => ipcRenderer.invoke('ai:diagnostics'),
   saveOpenRouterKey: (apiKey) => ipcRenderer.invoke('ai:save-key', apiKey),
+  restoreBuildKey: () => ipcRenderer.invoke('ai:restore-build-key'),
   removeOpenRouterKey: () => ipcRenderer.invoke('ai:remove-key'),
   evaluateCriteria: (input) => ipcRenderer.invoke('ai:evaluate', { ...input, evaluationScope: 'criteria' }),
   evaluateAnswer: (input) => ipcRenderer.invoke('ai:evaluate', input)

@@ -23,7 +23,7 @@ it('resumes persisted drafts, imports versions alongside each other and keeps sh
   expect(library.data.learningPaths?.map(p => p.progress.phase)).toEqual(['practice','lesson'])
   const restored = await importLibraryFile(new File([backupJson(library.data)],'backup.json'))
   const rows = restored.learningPaths!
-  expect(rows).toEqual(library.data.learningPaths)
+  expect(rows).toEqual(library.data.learningPaths?.map(row => ({ ...row, content: { ...row.content, schemaVersion: 2 } })))
   expect(JSON.stringify(rows[0]!.content)).not.toContain('"draft"')
   expect(()=>normalizePaths([{...rows[0],progress:{...rows[0]!.progress,passed:['missing']}}])).toThrow()
   setActivePinia(createPinia()); globalThis.indexedDB = new (await import('fake-indexeddb')).IDBFactory()
@@ -160,9 +160,19 @@ it('round-trips out-of-order completion and topic and practice drafts in a perso
     { activityId: 'w-uebung', draft: { kind: 'fields', values: { basis: '50' } } },
   ] }))
   const recovered = await importLibraryFile(new File([backupJson(library.data)], 'backup.json'))
-  expect(recovered.learningPaths).toEqual(library.data.learningPaths)
+  expect(recovered.learningPaths).toEqual(library.data.learningPaths?.map(row => ({ ...row, content: { ...row.content, schemaVersion: 2 } })))
   expect(recovered.learningPaths?.[0]?.progress).toMatchObject({
     passed: ['wechsel'], activeObjectiveId: 'anteil', phase: 'practice', draft: { value: '6' },
     reviews: [{ objectiveId: 'wechsel' }], practiceDrafts: [{ activityId: 'w-uebung', draft: { values: { basis: '50' } } }],
   })
+})
+
+it('does not treat an export schema upgrade as a new content version or restore conflict', async () => {
+  const library = useLibraryStore()
+  await library.hydrate()
+  const key = await library.installPath(example)
+  await expect(library.installPath({ ...example, schemaVersion: 2 })).resolves.toBe(key)
+  const restored = await importLibraryFile(new File([backupJson(library.data)], 'backup.json'))
+  await expect(library.addDecks([], restored.learningPaths!)).resolves.toBeUndefined()
+  expect(library.data.learningPaths).toHaveLength(1)
 })

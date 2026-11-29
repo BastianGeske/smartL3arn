@@ -10,7 +10,10 @@ const required = ['main.js', 'preload.js', 'electron/security.cjs', 'electron/op
 
 async function checkArtifact(resources) {
   const config = JSON.parse(await fs.readFile(path.join(resources, 'openrouter-build-config.json'), 'utf8'))
-  if (Object.keys(config).some(key => key !== 'OPENROUTER_MODEL') || typeof config.OPENROUTER_MODEL !== 'string') {
+  const privateBuild = config.privateBuild === 1
+  const allowed = privateBuild ? ['OPENROUTER_MODEL', 'OPENROUTER_API_KEY', 'privateBuild'] : ['OPENROUTER_MODEL']
+  if (Object.keys(config).some(key => !allowed.includes(key)) || typeof config.OPENROUTER_MODEL !== 'string'
+    || privateBuild && typeof config.OPENROUTER_API_KEY !== 'string') {
     throw new Error('Unexpected fields in packaged model configuration; values hidden.')
   }
   const files = listPackage(path.join(resources, 'app.asar')).map(name => name.replace(/^[/\\]/, '').replaceAll('\\', '/'))
@@ -23,7 +26,7 @@ async function checkArtifact(resources) {
   }
   const loose = await fs.readdir(resources)
   if (loose.some(name => /^\.env($|\.)/.test(name))) throw new Error('Environment file found beside app archive; contents hidden.')
-  return { resources, runtimeFiles: required.length, coverCount: DECK_COVERS.length, embeddedKey: false }
+  return { resources, runtimeFiles: required.length, coverCount: DECK_COVERS.length, embeddedKey: privateBuild && !!config.OPENROUTER_API_KEY }
 }
 
 module.exports = { checkArtifact }

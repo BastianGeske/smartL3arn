@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { codeEdit } from '../domain/codeEditor'
-import { codeFingerprint, codeValidated, validateCodeRubric } from '../domain/pathCode'
+import { usePathDraftWrite } from '../composables/usePathDraftWrite'
+import { usePathAi } from '../composables/usePathAi'
 import { recordContact, correctionCases } from '../domain/pathEvidence'
 import { pathQuality } from '../domain/pathQuality'
 import AppIcon from '../components/AppIcon.vue'
@@ -14,6 +15,9 @@ import PathTopics from '../components/PathTopics.vue'
 import PathReview from '../components/PathReview.vue'
 import { dueObjectives, revisitCompleted, startReview } from '../domain/pathReview'
 import { useCalendarStore } from '../stores/calendar'
+import CodingActivity from '../components/CodingActivity.vue'
+import { gradeCoding, retryCoding } from '../domain/learningPath'
+import type { PathAnswerResult } from '../../shared/learning-paths.mjs'
 import AppBar from '../components/AppBar.vue'
 import MathContent from '../components/MathContent.vue'
 import MathInput from '../components/MathInput.vue'
@@ -24,15 +28,14 @@ import { useI18n } from '../i18n'
 import { useLibraryStore } from '../stores/library'
 import { pathKey, practiceCases, selfCheckRequired, type Activity, type Progress, type SavedPath } from '../../shared/learning-paths.mjs'
 import { parseNumeric } from '../../shared/tasks.mjs'
-import { advance, assist, attemptKey, completeOrderingCheck, gradeLocal, gradeWritten, position, relearnObjective, switchObjective } from '../domain/learningPath'
+import { advance, assist, attemptKey, completeOrderingCheck, gradeLocal, position, relearnObjective, switchObjective } from '../domain/learningPath'
 import { AI_TEXT_LIMIT, fieldValue, responseError } from '../domain/tasks'
 import type { StudyResponse } from '../domain/types'
-import { getAiBridge } from '../services/ai'
 import { saveExport } from '../services/native'
 import { clearDraftBackup, isCurrentBackup, matchesBackupBase, matchesDraft, readDraftBackup, writeDraftBackup,
   type DraftBackup, type DraftPatch } from '../services/storage/pathDraftBackup'
 
-const { t, locale } = useI18n(), library = useLibraryStore(), route = useRoute(), router = useRouter()
+const { t } = useI18n(), library = useLibraryStore(), route = useRoute(), router = useRouter()
 const expandedTitle = ref(false)
 watch(() => route.params.key, () => { expandedTitle.value = false })
 const key = computed(() => String(route.params.key))
@@ -68,6 +71,7 @@ const afterPractice = computed(() => p.value?.phase === 'practice' && practiceSe
   : practiceLast.value ? 'path.round.start' : 'path.toCheck')
 const topics = ref<InstanceType<typeof PathTopics>>()
 const repeat = ref<InstanceType<typeof PathPractice>>()
+const coding = ref<InstanceType<typeof CodingActivity>>()
 const topicError = ref('')
 const visitedId = ref<string>()
 const repeatActivity = ref<Activity>()
@@ -108,20 +112,15 @@ const independent = computed(() => p.value?.phase === 'check' && p.value.help ==
   && (p.value.mode === 'local' || (!pos.value?.activity?.written?.practiceOnly && !p.value.practiceOnly.includes(pos.value!.activity!.id))))
 const token = computed(() => row.value ? attemptKey(row.value) : '')
 const questionKey = computed(() => JSON.stringify([key.value, pos.value?.goal?.id, pos.value?.activity?.id]))
-const answer = ref<StudyResponse>(), prose = ref(''), notice = ref(''), saving = ref(false), waiting = ref(false)
+const answer = ref<StudyResponse>(), prose = ref(''), notice = ref(''), saving = ref(false)
 const invalidNumericGaps = ref<string[]>([])
 const localResponse = ref<HTMLElement>()
 const actionNotice = ref('')
-const aiReadiness = ref<'checking' | 'ready' | 'unavailable'>('unavailable')
-const aiModel = ref('')
-const validationBusy = ref(false)
-const codePracticeOnly = computed(() => !!pos.value?.activity && (!!pos.value.activity.written?.practiceOnly || !!p.value?.practiceOnly.includes(pos.value.activity.id)))
-const validCode = computed(() => !!p.value && !!pos.value?.activity?.written && codeValidated(p.value, pos.value.activity.id, pos.value.activity.written, aiModel.value))
-const writtenReady = computed(() => aiReadiness.value === 'ready')
 const roundWrittenRestricted = computed(() => !!round.value && !!pos.value?.activity &&
   (pos.value.activity.written?.practiceOnly || p.value?.practiceOnly.includes(pos.value.activity.id)))
 const writtenInput = computed(() => pos.value?.activity?.written?.input ?? 'text')
 const formulaPromptId = useId()
+const showUnderstanding = ref(false)
 const codePasteRejected = ref(false)
 const solution = computed(() => {
   const activity = pos.value?.activity
@@ -139,22 +138,7 @@ const answerFeedback = ref<InstanceType<typeof PathFeedback>>()
 const roundSummaryView = ref<InstanceType<typeof PathRoundSummary>>()
 const heading = ref<HTMLElement>(), chosen = ref<string[]>([]), target = ref('')
 const availableCards = computed(() => row.value?.content.reviewCards.filter(c => p.value!.passed.includes(c.objectiveId) && !p.value!.transferred.includes(c.id)) || [])
-let request = 0
 interface PendingDraft { path: string; attempt: string; patch: DraftPatch; backup?: DraftBackup; recovered?: boolean }
-let draftSave: PendingDraft | undefined
-let draftInFlight: { draft: PendingDraft; promise: Promise<void> } | undefined
-let unsafeDraft: PendingDraft | undefined
-let timer: ReturnType<typeof setTimeout> | undefined
-function warnBeforeUnload(event: BeforeUnloadEvent) {
-  event.preventDefault()
-  event.returnValue = true
-}
-function setUnsafeDraft(draft?: PendingDraft) {
-  unsafeDraft = draft
-  if (draft) window.addEventListener('beforeunload', warnBeforeUnload)
-  else window.removeEventListener('beforeunload', warnBeforeUnload)
-}
-function cancelDraftTimer() { clearTimeout(timer); timer = undefined }
 async function persistDraft(save: PendingDraft) {
   const { path, attempt, patch, backup, recovered } = save
   await library.updatePath(path, current => {
@@ -163,38 +147,16 @@ async function persistDraft(save: PendingDraft) {
     return { ...current.progress, ...patch }
   })
   if (backup) clearDraftBackup(path, backup.id)
-  if (unsafeDraft === save) setUnsafeDraft()
 }
-async function flushDraft() {
-  cancelDraftTimer()
-  while (draftInFlight || draftSave) {
-    if (!draftInFlight && draftSave) {
-      const save = draftSave
-      draftSave = undefined
-      const promise = persistDraft(save).catch(error => {
-        draftSave ??= save
-        throw error
-      }).finally(() => { draftInFlight = undefined })
-      draftInFlight = { draft: save, promise }
-    }
-    await draftInFlight?.promise
-    cancelDraftTimer()
-  }
-}
-function queueDraft(save: PendingDraft) {
-  draftSave = save
-  cancelDraftTimer()
-  timer = setTimeout(() => { void flushDraft().catch(report) }, 300)
-}
+const { flush: flushDraft, queue: queueDraft, writingEdit } = usePathDraftWrite<PendingDraft>(persistDraft, report)
 function scheduleDraft() {
   const current = row.value
   if (!current || current.progress.outcome !== 'open' || !answer.value) return
   const save: PendingDraft = { path: key.value, attempt: token.value, patch: { prose: prose.value, draft: answer.value } }
-  const inFlight = draftInFlight?.draft
+  const inFlight = writingEdit()
   try {
     save.backup = writeDraftBackup(save.path, current, save.patch, inFlight?.attempt === save.attempt ? inFlight.patch : undefined)
-    setUnsafeDraft()
-  } catch { setUnsafeDraft(save) }
+  } catch { /* The draft writer warns while the latest edit has no recovery backup. */ }
   queueDraft(save)
 }
 function setProse(value: string) {
@@ -218,8 +180,11 @@ function setAnswer(value: StudyResponse) {
   scheduleDraft()
 }
 function report(error: unknown) { notice.value = error instanceof Error ? error.message : t('path.saveFailed') }
+const { waiting, aiReadiness, writtenReady, validCode, validationBusy, codePracticeOnly, writtenCheck, validateCode, cancel: cancelAi } = usePathAi({
+  row, key, token, questionKey, prose, saving, explanationOpen, flushDraft, switchMode, report, notice,
+})
 watch(token, () => {
-  request++
+  cancelAi()
   codePasteRejected.value = false
   waiting.value = false
   answer.value = p.value?.draft
@@ -235,26 +200,12 @@ watch(token, () => {
   notice.value = ''
 }, { immediate: true, flush: 'sync' })
 watch(questionKey, () => {
+  showUnderstanding.value = false
   invalidNumericGaps.value = []
   explanationOpen.value = false
   lastAnswerControl.value = undefined
 }, { flush: 'sync' })
 watch(questionKey, async () => { await nextTick(); heading.value?.focus() })
-watch(questionKey, async (_, _previous, onCleanup) => {
-  const ai = getAiBridge()
-  aiReadiness.value = 'unavailable'
-  aiModel.value = ''
-  if (!pos.value?.activity?.written || !ai?.evaluateCriteria) return
-  let active = true
-  onCleanup(() => { active = false })
-  aiReadiness.value = 'checking'
-  try {
-    const status = await ai.getAiStatus()
-    if (active) { aiReadiness.value = status.available && status.configured ? 'ready' : 'unavailable'; aiModel.value = status.model ?? '' }
-  } catch {
-    if (active) aiReadiness.value = 'unavailable'
-  }
-}, { immediate: true, flush: 'sync' })
 watch(() => p.value?.outcome, async outcome => {
   if (outcome && outcome !== 'open') { await nextTick(); resultBox.value?.focus() }
 })
@@ -273,23 +224,13 @@ watch(reviewing, async active => {
   if (!active) { await nextTick(); heading.value?.focus() }
 })
 watch(key, () => { chosen.value = []; target.value = ''; actionNotice.value = '' })
-const onHide = () => { if (document.visibilityState === 'hidden') void flushDraft().catch(report) }
-function onPageHide() { void flushDraft().catch(report) }
-window.addEventListener('pagehide', onPageHide)
 async function saveBeforeNavigating() {
+  if (await coding.value?.saveBeforeLeaving() === false) return false
   try { await flushDraft() } catch (error) { report(error); return false }
 }
 onBeforeRouteLeave(saveBeforeNavigating)
 onBeforeRouteUpdate((to, from) => {
   if (to.params.key !== from.params.key || to.query.review !== from.query.review) return saveBeforeNavigating()
-})
-document.addEventListener('visibilitychange', onHide)
-onBeforeUnmount(() => {
-  request++
-  window.removeEventListener('pagehide', onPageHide)
-  document.removeEventListener('visibilitychange', onHide)
-  setUnsafeDraft()
-  void flushDraft().catch(report)
 })
 
 async function change(action: (current: SavedPath) => Progress): Promise<boolean> {
@@ -320,7 +261,7 @@ watch([key, hasReview], ([path, active], [previousPath, wasActive]) => {
   if (path === previousPath && wasActive && !active && wantsReview.value) void setReviewRoute(false)
 })
 function cancelWritten() {
-  request++
+  cancelAi()
   waiting.value = false
 }
 async function savePracticeDraft() {
@@ -398,7 +339,7 @@ function useHelp(help: Exclude<Progress['help'],'none'>) {
 }
 function switchMode(mode: Progress['mode']) {
   if (mode === p.value?.mode || (mode === 'written' && (!writtenReady.value || roundWrittenRestricted.value))) return
-  request++
+  cancelAi()
   waiting.value = false
   return change(({ progress }) => ({ ...progress, mode, attempt: progress.attempt + 1 }))
 }
@@ -429,48 +370,14 @@ async function localCheck() {
   }
   return change(current => gradeLocal(current, value))
 }
-async function writtenCheck() {
-  const active = row.value, written = pos.value?.activity?.written, evaluate = getAiBridge()?.evaluateCriteria
-  if (!active || !written || !writtenReady.value || !prose.value.trim() || prose.value.length > AI_TEXT_LIMIT
-    || explanationOpen.value || waiting.value || saving.value || active.progress.mode !== 'written' || active.progress.outcome !== 'open') return
-  const submitted = prose.value, expected = token.value, path = key.value, serial = ++request
-  waiting.value = true
-  notice.value = ''
-  try {
-    await flushDraft()
-    if (request !== serial) return
-    if (!evaluate) throw new Error()
-    const status = await getAiBridge()!.getAiStatus()
-    if (request !== serial) return
-    aiModel.value = status.model ?? ''
-    if (written.input === 'code' && !codePracticeOnly.value && !codeValidated(row.value!.progress, pos.value!.activity!.id, written, aiModel.value)) {
-      notice.value = t('path.code.validationRequired'); return
-    }
-    const result = await evaluate({ deckName: active.content.title, question: written.question, language: locale.value,
-      referenceAnswer: written.reference, userAnswer: submitted, answerFormat: written.input ?? 'text', codeLanguage: written.language, criteria: written.criteria.map(({id, description}) => ({id, description})) })
-    if (request !== serial) return
-    if (!result.ok || !result.result) throw new Error()
-    if (written.input === 'code' && (await getAiBridge()!.getAiStatus()).model !== aiModel.value) {
-      if (request === serial) { aiModel.value = ''; notice.value = t('path.code.validationRequired') }; return
-    }
-    const criteria = result.result.criteria
-    await library.updatePath(path, current => {
-      if (request !== serial) return current.progress
-      const next = gradeWritten(current, expected, submitted, criteria, aiModel.value)
-      if (next === current.progress) throw new Error()
-      return next
-    })
-  } catch {
-    if (request !== serial) return
-    if (library.persistenceIssue) { notice.value = library.saveError || t('path.saveFailed'); return }
-    await switchMode('local')
-    if (key.value === path && !library.persistenceIssue) notice.value = t('path.aiFallback')
-  } finally { if (request === serial) waiting.value = false }
+async function submitCoding(result: PathAnswerResult) {
+  const expected = token.value
+  await change(current => gradeCoding(current, expected, result))
 }
 async function share() {
   if (!row.value) return
   const content = row.value.content
-  try { await saveExport(content.id + '-v' + content.version + '.json', JSON.stringify(content), 'application/json') }
+  try { await saveExport(content.id + '-v' + content.version + '.json', JSON.stringify({ ...content, schemaVersion: 2 }), 'application/json') }
   catch (e) { actionNotice.value = e instanceof Error ? e.message : t('path.saveFailed') }
 }
 async function transfer() {
@@ -504,32 +411,6 @@ function codeKeydown(event: KeyboardEvent) {
   if (edit.value.length > AI_TEXT_LIMIT) { codePasteRejected.value = true; return }
   setProse(edit.value)
   void nextTick(() => field.setSelectionRange(edit.start, edit.end))
-}
-async function validateCode() {
-  const current = row.value, activity = pos.value?.activity, bridge = getAiBridge()
-  if (!current || !activity?.written || !bridge?.evaluateCriteria || validationBusy.value || saving.value || waiting.value) return
-  validationBusy.value = true
-  const serial = ++request, expected = token.value, path = key.value
-  const active = () => serial === request && expected === token.value && path === key.value
-  try {
-    await flushDraft()
-    const status = await bridge.getAiStatus()
-    if (!active()) return
-    aiModel.value = status.model ?? ''
-    if (!status.available || !status.configured || !aiModel.value) throw new Error(t('path.aiUnavailable'))
-    const model = aiModel.value
-    const valid = await validateCodeRubric(bridge.evaluateCriteria, activity.written, current.content.title, locale.value, active)
-    const latest = await bridge.getAiStatus()
-    if (!active() || latest.model !== model) return
-    await library.updatePath(path, row => {
-      if (!active()) return row.progress
-      const codeValidations = (row.progress.codeValidations ?? []).filter(v => v.activityId !== activity.id)
-      return valid ? { ...row.progress, codeValidations: [...codeValidations, { activityId: activity.id, model, fingerprint: codeFingerprint(activity.written!) }] }
-        : { ...row.progress, codeValidations, practiceOnly: [...new Set([...row.progress.practiceOnly, activity.id])] }
-    })
-    notice.value = t(valid ? 'path.code.validated' : 'path.unreliable')
-  } catch (error) { if (active()) report(error) }
-  finally { validationBusy.value = false }
 }
 watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass, reviewing], async () => {
   await nextTick()
@@ -678,7 +559,10 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                   <p v-if="p.phase === 'check'" role="status">{{ t(round ? 'path.round.assisted' : 'path.assisted') }}</p>
                   <button class="btn btn-primary" @click="backToTask">{{ t('path.backToTask') }}</button>
                 </section>
-                <div v-show="!explanationOpen" ref="taskPanel" class="path-task-panel" @focusin="rememberAnswerFocus">
+                <div v-if="pos.activity.coding && p.outcome === 'open'" class="path-actions"><button class="btn btn-secondary btn-sm" :aria-pressed="!showUnderstanding" @click="showUnderstanding = false">{{ t('coding.self') }}</button><button class="btn btn-secondary btn-sm" :aria-pressed="showUnderstanding" @click="showUnderstanding = true">{{ t('coding.understanding') }}</button></div>
+                <CodingActivity v-if="pos.activity.coding" v-show="!showUnderstanding" :key="questionKey" ref="coding" :row="row" :objective="pos.goal" :activity="pos.activity" :scope="p.phase === 'practice' ? 'practice' : 'check'" :disabled="saving || p.outcome !== 'open'" :allow-restart="!saving" :assisted="p.help !== 'none'" @submit="submitCoding" @restart="change(retryCoding)" />
+                <div v-if="pos.activity.coding && p.outcome !== 'open'" class="path-actions"><button class="btn btn-primary" :disabled="saving" @click="change(advance)">{{ t(p.outcome === 'next' ? afterPractice : 'path.retry') }}</button></div>
+                <div v-if="!pos.activity.coding || showUnderstanding" v-show="!explanationOpen" ref="taskPanel" class="path-task-panel" @focusin="rememberAnswerFocus">
                   <p v-if="pos.goal.requiredEvidence === 'code'" role="status">{{ t('path.code.required') }}</p>
                   <p v-if="independent && p.outcome === 'open'">{{ t(round ? 'path.round.independent' : 'path.independent') }}</p>
                   <p v-if="p.phase === 'check' && p.help !== 'none' && !activeAnswer" role="status">{{ t(round ? 'path.round.assisted' : 'path.assisted') }}</p>

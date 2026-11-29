@@ -18,6 +18,8 @@ import PathFeedback from './PathFeedback.vue'
 import MathContent from './MathContent.vue'
 import TaskQuestion from './TaskQuestion.vue'
 import TaskResponse from './TaskResponse.vue'
+import CodingActivity from './CodingActivity.vue'
+import type { PathAnswerResult } from '../../shared/learning-paths.mjs'
 
 const props = defineProps<{ row: SavedPath; objective: Objective; activity: Activity }>()
 const emit = defineEmits<{ back: [] }>()
@@ -31,6 +33,11 @@ const answer = ref(props.row.progress.practiceDrafts?.find(draft => draft.activi
 const heading = ref<HTMLElement>(), resultView = ref<InstanceType<typeof PathFeedback>>()
 const error = ref(''), busy = ref(false), result = ref<ReturnType<typeof localPathResult>>()
 const inputVersion = ref(0)
+const coding = ref<InstanceType<typeof CodingActivity>>()
+async function checkCoding(result: PathAnswerResult) {
+  try { await library.updatePath(path, row => recordAttempt(row.progress, props.objective, props.activity, result, 'practice')) }
+  catch (reason) { report(reason) }
+}
 
 interface Edit { patch: DraftPatch; backup?: DraftBackup; recovered?: boolean }
 function report(reason: unknown) { error.value = reason instanceof Error ? reason.message : t('path.saveFailed') }
@@ -44,6 +51,7 @@ const { flush, queue, recover, writingEdit } = usePathDraftWrite<Edit>(async edi
   if (edit.backup) clearDraftBackup(backupKey, edit.backup.id)
 }, report)
 async function saveBeforeLeaving() {
+  if (await coding.value?.saveBeforeLeaving() === false) return false
   try { await flush(); return true } catch (reason) { report(reason); return false }
 }
 defineExpose({ saveBeforeLeaving })
@@ -120,6 +128,8 @@ async function reset() {
       <p class="page-kicker">{{ t('path.voluntaryPractice') }}</p>
       <h2 ref="heading" tabindex="-1">{{ objective.goal }}</h2>
     </header>
+    <CodingActivity v-if="activity.coding" ref="coding" :row="row" :objective="objective" :activity="activity" scope="practice" :disabled="busy" @submit="checkCoding" />
+    <template v-else>
     <details class="path-example" @toggle="($event.target as HTMLDetailsElement).open && consultLesson()">
       <summary>{{ t('path.reread') }}</summary>
       <MathContent :text="objective.explanation" format-bold />
@@ -129,12 +139,13 @@ async function reset() {
     <TaskResponse :key="inputVersion" :front="activity.question" :task="activity.task" :model-value="answer"
       :construct-order="constructOrder" :disabled="busy" format-bold @update:model-value="edit" @submit="check" />
     <PathFeedback v-if="result" ref="resultView" :activity="activity" :result="result" :show-solution="result.verdict === 'correct' || result.verdict === 'revealed'" />
+    </template>
     <p v-if="error" class="path-notice" role="status">{{ error }}</p>
     <div class="path-actions">
-      <button class="btn btn-primary" :disabled="busy" @click="check">{{ t('path.submit') }}</button>
+      <button v-if="!activity.coding" class="btn btn-primary" :disabled="busy" @click="check">{{ t('path.submit') }}</button>
       <button v-if="result && result.verdict !== 'correct' && result.verdict !== 'revealed'" class="btn btn-secondary" :disabled="busy" @click="reveal">{{ t('path.solution') }}</button>
       <button class="btn btn-secondary" :disabled="busy" @click="emit('back')">{{ t('path.backToPath') }}</button>
-      <button class="btn btn-quiet" :disabled="busy" @click="reset">{{ t('path.resetAnswer') }}</button>
+      <button v-if="!activity.coding" class="btn btn-quiet" :disabled="busy" @click="reset">{{ t('path.resetAnswer') }}</button>
     </div>
   </section>
 </template>

@@ -7,8 +7,8 @@ android {
         applicationId "com.smartl3arn.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
-        versionName "1.0.22"
+        versionCode 22
+        versionName "1.0.23"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -43,6 +43,15 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+def privateAiAssets = layout.buildDirectory.dir('generated/privateAiAssets')
+android.sourceSets.main.assets.srcDir(privateAiAssets)
+tasks.register('preparePrivateAi', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/embed-android-openrouter-config.cjs', privateAiAssets.get().asFile.absolutePath
+    outputs.upToDateWhen { false }
+}
+tasks.named('preBuild').configure { dependsOn 'preparePrivateAi' }
 
 try {
     def servicesJSON = file('google-services.json')

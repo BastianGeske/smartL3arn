@@ -1,4 +1,5 @@
 import type { TaskDefinition, StudyResponse } from '../src/domain/types'
+import type { CodingTask } from './coding.mjs'
 
 export interface Criterion { id: string; description: string }
 export interface WrittenCheck {
@@ -10,6 +11,7 @@ export interface Activity {
   id: string; question: string; task: TaskDefinition; hint: string; solution: string; feedback: string
   skillGroup?: string
   written?: WrittenCheck
+  coding?: CodingTask
 }
 export interface Objective {
   id: string; goal: string; evidence: string; source: string; explanation: string; example: string
@@ -22,7 +24,7 @@ export interface Objective {
 export interface Chapter { id: string; title: string; objectives: Objective[] }
 export interface ReviewCard { id: string; objectiveId: string; front: string; back: string }
 export interface LearningPath {
-  format: 'smartL3arn.learningPath'; schemaVersion: 1; id: string; version: number; title: string
+  format: 'smartL3arn.learningPath'; schemaVersion: 1 | 2; id: string; version: number; title: string
   chapters: Chapter[]; reviewCards: ReviewCard[]
 }
 export interface ObjectiveReview {
@@ -46,6 +48,11 @@ export interface PathAnswerResult {
   response?: StudyResponse
   prose?: string
   criteria?: { id: string; status: 'satisfied' | 'missing' | 'unclear'; reason: string }[]
+  code?: { files: Record<string, string>; passed: boolean; runtime: string; fingerprint: string }
+}
+export interface CodingDraft {
+  activityId: string; scope: 'practice' | 'check' | 'review'; files: Record<string, string>; selected: string
+  assisted: boolean; attempt: number; fingerprint: string
 }
 export interface SelfCheckRound {
   queue: string[]
@@ -61,6 +68,7 @@ export interface ObjectiveStep { phase: 'lesson' | 'practice' | 'check'; variant
   practiceAnswers?: PathAnswerResult[]
 }
 export interface Progress extends ObjectiveStep {
+  codingDrafts?: CodingDraft[]
   contacts?: { objectiveId: string; at: number; day: string; kind: 'lesson' | 'solution' | 'practice' | 'feedback' }[]
   attempts?: { objectiveId: string; at: number; day: string; phase: 'practice' | 'check' | 'review'; attempt: number; result: PathAnswerResult }[]
   roundHistory?: { objectiveId: string; round: SelfCheckRound }[]

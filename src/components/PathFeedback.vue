@@ -17,7 +17,9 @@ const titles: Record<PathAnswerResult['verdict'], TranslationKey> = {
   correct: 'path.correct', partial: 'path.feedback.partial', incorrect: 'path.feedback.incorrect', revealed: 'path.feedback.revealed',
 }
 const written = computed(() => props.result.prose !== undefined ? props.activity.written : undefined)
-const answer = computed(() => props.result.prose ?? responseText(props.result.response ?? null, props.activity.task))
+const answer = computed(() => props.result.code
+  ? Object.entries(props.result.code.files).map(([name, source]) => name + '\n' + source).join('\n\n')
+  : props.result.prose ?? responseText(props.result.response ?? null, props.activity.task))
 const parts = computed(() => props.detailed && props.result.response && props.result.verdict !== 'revealed'
   ? evaluateResponse(props.activity, props.result.response)?.parts?.filter(part =>
     props.showSolution || !['single_choice', 'multiple_choice'].includes(props.activity.task.kind) || part.actual === '✓') : undefined)
@@ -40,7 +42,7 @@ function partLabel(label: string) {
     <template v-if="detailed">
       <div v-if="answer.trim() || parts?.length" class="path-feedback-answer">
         <strong>{{ t('smart.yourAnswer') }}</strong>
-        <PathAnswerContent v-if="!inlineAnswers" :text="answer" :format="written?.input" />
+        <PathAnswerContent v-if="!inlineAnswers" :text="answer" :format="result.code ? 'code' : written?.input" />
         <ul v-if="parts?.length" class="path-feedback-list path-feedback-parts">
           <li v-for="(part, index) in parts" :key="index" :data-correct="part.correct">
             <div class="path-feedback-part">
@@ -67,7 +69,7 @@ function partLabel(label: string) {
       </div>
       <details @toggle="($event.target as HTMLDetailsElement).open && emit('solution')" v-if="showSolution" class="path-example path-feedback-solution" :open="result.verdict === 'revealed' || undefined">
         <summary>{{ t('path.solution') }}</summary>
-        <PathAnswerContent :text="written?.reference ?? activity.solution" :format="written?.input" format-bold />
+        <PathAnswerContent :text="written?.reference ?? activity.solution" :format="activity.coding ? 'code' : written?.input" format-bold />
         <ol v-if="!written && activity.task.kind === 'calculation' && activity.task.solutionSteps?.length">
           <li v-for="(step, index) in activity.task.solutionSteps" :key="index">
             <MathContent :text="step.value" :formula="step.kind === 'math'" :block="step.kind === 'math'" format-bold />

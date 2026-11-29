@@ -37,12 +37,12 @@ function setup(context, content, env = {}) {
   return { directory, buildConfigPath, packContext }
 }
 
-test('packages only the model and never embeds private credentials', async (context) => {
+test('private local builds package only the key, model and private marker', async (context) => {
   const { directory, buildConfigPath, packContext } = setup(context,
     'OPENROUTER_API_KEY=" file-key " # private build\nOPENROUTER_MODEL=" provider/model "\nUNRELATED_SECRET=not-for-the-app\n')
   await embedOpenRouterConfig(packContext)
   assert.deepEqual(JSON.parse(fs.readFileSync(buildConfigPath, 'utf8')), {
-    OPENROUTER_MODEL: 'provider/model',
+    OPENROUTER_MODEL: 'provider/model', OPENROUTER_API_KEY: 'file-key', privateBuild: 1,
   })
   assert.equal(fs.existsSync(path.join(directory, 'web-dist')), false)
   const resolver = createCredentialResolver({
@@ -56,13 +56,13 @@ test('packages only the model and never embeds private credentials', async (cont
   assert.deepEqual(await resolver.status(), { configured: true, credentialSource: 'stored' })
 })
 
-test('build environment can override the model without packaging either key', async (context) => {
+test('private build environment overrides the file configuration', async (context) => {
   const { buildConfigPath, packContext } = setup(context,
     'OPENROUTER_API_KEY=file-key\nOPENROUTER_MODEL=file/model',
     { OPENROUTER_API_KEY: ' process-key ', OPENROUTER_MODEL: ' process/model ' })
   await embedOpenRouterConfig(packContext)
   assert.deepEqual(JSON.parse(fs.readFileSync(buildConfigPath, 'utf8')), {
-    OPENROUTER_MODEL: 'process/model',
+    OPENROUTER_MODEL: 'process/model', OPENROUTER_API_KEY: 'process-key', privateBuild: 1,
   })
 })
 
@@ -70,7 +70,7 @@ test('a build without .env remains usable with local or stored credentials', asy
   const { buildConfigPath, packContext } = setup(context)
   await embedOpenRouterConfig(packContext)
   assert.deepEqual(JSON.parse(fs.readFileSync(buildConfigPath, 'utf8')), {
-    OPENROUTER_MODEL: 'openrouter/free',
+    OPENROUTER_MODEL: 'openrouter/free', OPENROUTER_API_KEY: '', privateBuild: 1,
   })
 })
 
@@ -82,6 +82,6 @@ test('each build replaces the previous packaged key and model', async (context) 
   fs.writeFileSync(path.join(directory, '.env'), 'OPENROUTER_API_KEY=new-key\nOPENROUTER_MODEL=new/model')
   await embedOpenRouterConfig(packContext)
   assert.deepEqual(JSON.parse(fs.readFileSync(buildConfigPath, 'utf8')), {
-    OPENROUTER_MODEL: 'new/model',
+    OPENROUTER_MODEL: 'new/model', OPENROUTER_API_KEY: 'new-key', privateBuild: 1,
   })
 })
