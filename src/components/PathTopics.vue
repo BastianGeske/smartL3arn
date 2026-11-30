@@ -7,6 +7,7 @@ import AppIcon from './AppIcon.vue'
 import { codingEvidence } from '../domain/codingProgress'
 
 const props = defineProps<{
+  compact?: boolean
   chapters: Chapter[]
   progress: Progress
   selected?: string
@@ -24,10 +25,12 @@ const picker = ref<HTMLElement>(), trigger = ref<HTMLButtonElement>(), closeButt
 const expanded = ref(new Set<string>())
 const viewport = window.matchMedia?.('(min-width: 1100px)')
 function syncLayout() {
-  if (viewport?.matches && dialogOpen.value) close(false)
-  desktop.value = viewport?.matches ?? false
+  const next = (viewport?.matches ?? false) && !props.compact
+  if (next !== desktop.value && dialogOpen.value) close(false)
+  desktop.value = next
 }
 syncLayout()
+watch(() => props.compact, syncLayout)
 onMounted(async () => {
   viewport?.addEventListener('change', syncLayout)
   await scrollToSelection()

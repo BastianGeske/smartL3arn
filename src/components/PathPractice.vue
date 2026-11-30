@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { pathKey, type Activity, type Objective, type SavedPath } from '../../shared/learning-paths.mjs'
 import { usePathDraftWrite } from '../composables/usePathDraftWrite'
@@ -18,6 +18,10 @@ import PathFeedback from './PathFeedback.vue'
 import MathContent from './MathContent.vue'
 import TaskQuestion from './TaskQuestion.vue'
 import TaskResponse from './TaskResponse.vue'
+import StudyWorkspace from './StudyWorkspace.vue'
+import { useWorkspaceIdentity } from '../composables/useWorkspaceIdentity'
+import { answerTargets, insertResult } from '../domain/workspace/answers'
+import { responseText } from '../domain/tasks'
 import CodingActivity from './CodingActivity.vue'
 import type { PathAnswerResult } from '../../shared/learning-paths.mjs'
 
@@ -34,6 +38,19 @@ const heading = ref<HTMLElement>(), resultView = ref<InstanceType<typeof PathFee
 const error = ref(''), busy = ref(false), result = ref<ReturnType<typeof localPathResult>>()
 const inputVersion = ref(0)
 const coding = ref<InstanceType<typeof CodingActivity>>()
+const workspace = ref<InstanceType<typeof StudyWorkspace>>()
+const { context: workspaceContext, retire: retireWorkspace } = useWorkspaceIdentity(computed(() => ({
+  owner: JSON.stringify(['path', pathKey(props.row.content)]),
+  task: JSON.stringify(['practice', props.objective.id, props.activity?.id]),
+})))
+const workspaceTargets = computed(() => answerTargets(answer.value, props.activity?.task))
+const workspaceEvaluation = computed(() => props.activity?.task.kind === 'calculation' ? {
+  title: props.row.content.title, question: props.activity.question, task: props.activity.task,
+  answer: responseText(answer.value, props.activity.task),
+} : undefined)
+function insertWorkspaceAnswer(target: string, value: string) {
+  if (!busy.value) edit(insertResult(answer.value, target, value))
+}
 async function checkCoding(result: PathAnswerResult) {
   try { await library.updatePath(path, row => recordAttempt(row.progress, props.objective, props.activity, result, 'practice')) }
   catch (reason) { report(reason) }
@@ -84,6 +101,7 @@ async function check() {
   try {
     if (!await saveBeforeLeaving()) return
     error.value = ''
+    void workspace.value?.evaluateWorking()
     const checked = localPathResult(props.activity, answer.value)
     await library.updatePath(path, row => recordContact(recordAttempt(row.progress, props.objective, props.activity, checked, 'practice'), props.objective.id, 'practice'))
     result.value = checked
@@ -105,6 +123,10 @@ async function reveal() {
   } catch (reason) { report(reason) }
   finally { busy.value = false }
 }
+function leavePractice() {
+  if (result.value) retireWorkspace()
+  emit('back')
+}
 async function reset() {
   if (busy.value) return
   busy.value = true
@@ -114,6 +136,7 @@ async function reset() {
       practiceDrafts: progress.practiceDrafts?.filter(draft => draft.activityId !== activityId) }))
     clearPathDraftBackup(backupKey)
     answer.value = blank()
+    retireWorkspace()
     inputVersion.value++
     result.value = undefined
     error.value = ''
@@ -123,6 +146,8 @@ async function reset() {
 </script>
 
 <template>
+  <StudyWorkspace ref="workspace" :context="workspaceContext" :targets="workspaceTargets" :locked="busy"
+    :working-enabled="activity.task.kind === 'calculation'" :evaluation="workspaceEvaluation" @insert="insertWorkspaceAnswer">
   <section class="path-study path-repeat">
     <header class="path-step-heading">
       <p class="page-kicker">{{ t('path.voluntaryPractice') }}</p>
@@ -144,8 +169,9 @@ async function reset() {
     <div class="path-actions">
       <button v-if="!activity.coding" class="btn btn-primary" :disabled="busy" @click="check">{{ t('path.submit') }}</button>
       <button v-if="result && result.verdict !== 'correct' && result.verdict !== 'revealed'" class="btn btn-secondary" :disabled="busy" @click="reveal">{{ t('path.solution') }}</button>
-      <button class="btn btn-secondary" :disabled="busy" @click="emit('back')">{{ t('path.backToPath') }}</button>
+      <button class="btn btn-secondary" :disabled="busy" @click="leavePractice">{{ t('path.backToPath') }}</button>
       <button v-if="!activity.coding" class="btn btn-quiet" :disabled="busy" @click="reset">{{ t('path.resetAnswer') }}</button>
     </div>
   </section>
+  </StudyWorkspace>
 </template>

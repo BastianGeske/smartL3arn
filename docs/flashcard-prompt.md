@@ -1,6 +1,6 @@
 # Promptvorlage für smartL3arn
 
-Stand: 13. November 2026, mit dem aktuellen Import und den Aufgabentypen im
+Stand: 30. November 2026, mit dem aktuellen Import und den Aufgabentypen im
 Quellcode abgeglichen. Platzhalter ersetzen und den gesamten Textblock kopieren.
 Die erzeugte Antwort als UTF-8-Datei mit der Endung `.json` speichern und auf der
 Startseite über **JSON importieren** einlesen.
@@ -193,6 +193,8 @@ TECHNISCHE REGELN
   Ziffern, Unterstrich oder Bindestrich; nicht __proto__, constructor, prototype.
   Referenzen in correctIds, correctOrder und Lücken müssen vollständig passen.
 - Keine doppelten Optionstexte, Sortiertexte oder linken/rechten Zuordnungsbegriffe.
+  Prüfe diese Texte nach Trimmen und Unicode-Normalisierung (NFKC); bei
+  Zuordnungen linke und rechte Seiten jeweils getrennt vergleichen.
   Verwende höchstens 50 Elemente je Liste, sinnvollerweise deutlich weniger.
 - Optionen und Sortierelemente werden gemischt. Verweise in front niemals auf
   Positionen oder Buchstaben wie „Option A“ oder „der zweite Eintrag“.

@@ -1,5 +1,24 @@
 # Promptvergleich für Aufgabenqualität
 
+## Aktive Vorlagen und archivierte Vergleichsstände
+
+Für neue Inhalte gelten ausschließlich diese Vorlagen:
+
+- [Neue Lernkarten](../flashcard-prompt.md)
+- [Vorhandenen Stapel überarbeiten oder ergänzen](../flashcard-update-prompt.md)
+- [Lernpfad erstellen](../learning-path-prompt.md) – dieselbe Datei wird in der App kopiert.
+
+Die Dateien unter `prompts/` sind unveränderliche Momentaufnahmen des damaligen
+Kartenvergleichs. `final.md` bezeichnet die letzte Fassung dieses Vergleichs,
+nicht automatisch die heutige Erstellungsvorlage. `learning-path-baseline.md`
+ist der historische Referenzprompt für `scripts/evaluate-learning-path-prompt.mjs`.
+Diese ähnlichen Dateien sind für die Reproduzierbarkeit erforderlich; Änderungen
+an aktiven Vorlagen werden nicht in die archivierten Fassungen übernommen.
+Die beiden Kartenvorlagen enthalten bewusst dieselben Typregeln und Beispiele,
+damit jeder kopierte Textblock ohne eine zweite Datei verwendbar bleibt.
+
+## Vergleich vom 13. November 2026
+
 Am 13. November 2026 wurden sechs feste künstliche Quelltexte mit jeweils drei
 Durchläufen je Promptfassung geprüft. Modell: `anthropic/claude-opus-5.5`,
 Temperatur `0.2`, maximal `3500` Ausgabetokens pro Anfrage. Alle 54 Antworten

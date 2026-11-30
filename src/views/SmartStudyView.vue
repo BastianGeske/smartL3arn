@@ -18,6 +18,8 @@ import { useSmartStudyStore } from '../stores/smartStudy'
 import { Capacitor } from '@capacitor/core'
 import TaskResponse from '../components/TaskResponse.vue'
 import WorkingSteps from '../components/WorkingSteps.vue'
+import StudyWorkspace from '../components/StudyWorkspace.vue'
+import { answerTargets, insertResult } from '../domain/workspace/answers'
 import MathContent from '../components/MathContent.vue'
 import { workingText } from '../domain/tasks'
 import { formatCountdown } from '../domain/study/timer'
@@ -28,6 +30,17 @@ const router = useRouter()
 const settings = useSettingsStore()
 const library = useLibraryStore()
 const smart = useSmartStudyStore()
+
+const workspaceContext = computed(() => ({
+  owner: JSON.stringify(['card', smart.currentDeck?.id, smart.currentCard?.id]),
+  task: JSON.stringify([smart.currentCard?.front, smart.currentCard?.back, smart.currentCard?.task]),
+  attempt: String(smart.currentDeck?.cardStats?.[smart.currentCard?.id ?? '']?.reviews ?? 0),
+}))
+const workspaceResponse = computed(() => smart.session?.response ?? { kind: 'text' as const, value: smart.session?.typedAnswer ?? '' })
+const workspaceTargets = computed(() => settings.smartConfig.techniques.typeRecall ? answerTargets(workspaceResponse.value, smart.currentCard?.task) : [])
+function insertWorkspaceAnswer(target: string, value: string) {
+  if (smart.session?.phase === 'asking' && !smart.session.isEvaluating) smart.setResponse(insertResult(workspaceResponse.value, target, value))
+}
 
 const confidences: { value: ConfidenceLevel; label: TranslationKey }[] = [
   { value: 'low', label: 'confidence.low' },
@@ -101,7 +114,7 @@ onBeforeUnmount(() => {
 
 function handleKeydown(event: KeyboardEvent): void {
   const session = smart.session
-  if (!session || smart.isDone || smart.isBreak) return
+  if (!session || smart.isDone || smart.isBreak || (event.target as HTMLElement).closest('.study-workspace-panel')) return
   const target = event.target as HTMLElement
   if (session.phase === 'asking' && event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey)) {
     if (target.closest('.smart-answer-area')) {
@@ -218,6 +231,10 @@ async function exit(): Promise<void> {
     </StudyCompletion>
 
     <main v-else-if="smart.currentCard && smart.currentDeck" class="smart-study-main">
+      <StudyWorkspace :context="workspaceContext" :targets="workspaceTargets"
+        :locked="smart.session.phase !== 'asking' || smart.session.isEvaluating"
+        :working-enabled="smart.currentCard.task?.kind === 'calculation' && settings.smartConfig.techniques.typeRecall"
+        :working="smart.session.working" @working="smart.session.working = $event" @insert="insertWorkspaceAnswer">
       <div class="smart-body">
         <p v-if="smart.currentItem?.purpose === 'practice'" class="field-hint">{{ t('study.practiceNote') }}</p>
         <template v-if="smart.session.phase === 'asking'">
@@ -379,6 +396,7 @@ async function exit(): Promise<void> {
           <StudyRatingButtons class="smart-rating-buttons" @rate="rate" />
         </template>
       </div>
+      </StudyWorkspace>
     </main>
   </div>
 </template>

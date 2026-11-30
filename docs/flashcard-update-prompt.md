@@ -1,6 +1,6 @@
 # Promptvorlage zum Überarbeiten und Ergänzen vorhandener Stapel
 
-Stand: 14. November 2026, mit dem aktuellen Zusatz-JSON-Import abgeglichen.
+Stand: 30. November 2026, mit dem aktuellen Zusatz-JSON-Import abgeglichen.
 Diese Vorlage erzeugt Änderungen für einen vorhandenen Stapel. Für einen neuen
 Stapel verwende die [Erstellungsvorlage](flashcard-prompt.md).
 
@@ -56,6 +56,10 @@ ARBEITSWEISE UND ZUORDNUNG
 - Neue Karten erhalten KEINE Karten-ID. Gib eine neue Karte nur aus, wenn ihr front
   nicht exakt einem vorhandenen oder anderen neuen front entspricht. Ohne Karten-ID
   würde der Import eine vorhandene Karte mit identischem front aktualisieren.
+  Vergleiche mit dem Ausgangsexport und den geplanten neuen Fragetexten bereits
+  aktualisierter Karten. Vergib auch durch Umformulierungen keine mehrfachen
+  Fragetexte; neue Karten dürfen nicht dieselbe vorhandene Karte wie eine
+  Aktualisierung über id treffen.
   Ändere die Formulierung nicht bloß, um eine inhaltliche Dublette einzuschleusen.
 - Der Export muss vorhandene Karten eindeutig identifizierbar mit gültigen IDs
   enthalten. Fehlt für eine gewünschte Aktualisierung eine eindeutige ID, rate nicht
@@ -232,6 +236,8 @@ TECHNISCHE REGELN
   Ziffern, Unterstrich oder Bindestrich; nicht __proto__, constructor, prototype.
   Referenzen in correctIds, correctOrder und Lücken müssen vollständig passen.
 - Keine doppelten Optionstexte, Sortiertexte oder linken/rechten Zuordnungsbegriffe.
+  Prüfe diese Texte nach Trimmen und Unicode-Normalisierung (NFKC); bei
+  Zuordnungen linke und rechte Seiten jeweils getrennt vergleichen.
   Verwende höchstens 50 Elemente je Liste, sinnvollerweise deutlich weniger.
 - Optionen und Sortierelemente werden gemischt. Verweise in front niemals auf
   Positionen oder Buchstaben wie „Option A“ oder „der zweite Eintrag“.

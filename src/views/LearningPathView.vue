@@ -23,6 +23,10 @@ import MathContent from '../components/MathContent.vue'
 import MathInput from '../components/MathInput.vue'
 import PathAnswerContent from '../components/PathAnswerContent.vue'
 import TaskResponse from '../components/TaskResponse.vue'
+import StudyWorkspace from '../components/StudyWorkspace.vue'
+import { useWorkspaceIdentity } from '../composables/useWorkspaceIdentity'
+import { answerTargets, insertResult } from '../domain/workspace/answers'
+import { responseText } from '../domain/tasks'
 import TaskQuestion from '../components/TaskQuestion.vue'
 import { useI18n } from '../i18n'
 import { useLibraryStore } from '../stores/library'
@@ -84,10 +88,12 @@ watch([key, () => pos.value?.goal?.id], () => {
 })
 watch(key, () => { visitedId.value = undefined; repeatActivity.value = undefined; topicError.value = '' })
 async function continueFromResult() {
+  const previousWorkspace = { ...workspaceContext.value }
   if (p.value?.lastPass && !await change(({ progress }) => {
     const { lastPass, ...next } = progress
     return next
   })) return
+  retireWorkspace(previousWorkspace)
   resultAcknowledged.value = true
   await nextTick()
   heading.value?.focus()
@@ -113,6 +119,30 @@ const independent = computed(() => p.value?.phase === 'check' && p.value.help ==
 const token = computed(() => row.value ? attemptKey(row.value) : '')
 const questionKey = computed(() => JSON.stringify([key.value, pos.value?.goal?.id, pos.value?.activity?.id]))
 const answer = ref<StudyResponse>(), prose = ref(''), notice = ref(''), saving = ref(false)
+const workspace = ref<InstanceType<typeof StudyWorkspace>>()
+const { context: workspaceContext, retire: retireWorkspace } = useWorkspaceIdentity(computed(() => ({
+  owner: JSON.stringify(['path', key.value]),
+  task: JSON.stringify([showPass.value ? passGoal.value?.id ?? pos.value?.goal?.id : pos.value?.goal?.id,
+    showPass.value ? passActivity.value?.id ?? pos.value?.activity?.id : pos.value?.activity?.id]),
+})))
+const workspaceTargets = computed(() => p.value?.mode === 'written' && writtenInput.value !== 'code'
+  ? answerTargets({ kind: 'text', value: prose.value }) : p.value?.mode === 'local' ? answerTargets(answer.value, pos.value?.activity?.task) : [])
+const workspaceActivity = computed(() => showPass.value ? passActivity.value ?? pos.value?.activity : pos.value?.activity)
+const workspaceEvaluation = computed(() => {
+  const activity = workspaceActivity.value
+  if (!activity || activity.task.kind !== 'calculation') return undefined
+  return { title: row.value?.content.title ?? '', question: activity.question, task: activity.task,
+    answer: showPass.value && passAnswer.value?.response ? responseText(passAnswer.value.response, activity.task)
+      : p.value?.mode === 'written' ? prose.value : answer.value ? responseText(answer.value, activity.task) : '' }
+})
+function insertWorkspaceAnswer(target: string, value: string) {
+  if (saving.value || waiting.value || p.value?.outcome !== 'open') return
+  if (p.value.mode === 'written') setProse(value)
+  else if (answer.value) setAnswer(insertResult(answer.value, target, value))
+}
+async function advanceWithWorkspace() {
+  await change(advance)
+}
 const invalidNumericGaps = ref<string[]>([])
 const localResponse = ref<HTMLElement>()
 const actionNotice = ref('')
@@ -180,9 +210,14 @@ function setAnswer(value: StudyResponse) {
   scheduleDraft()
 }
 function report(error: unknown) { notice.value = error instanceof Error ? error.message : t('path.saveFailed') }
-const { waiting, aiReadiness, writtenReady, validCode, validationBusy, codePracticeOnly, writtenCheck, validateCode, cancel: cancelAi } = usePathAi({
+const { waiting, aiReadiness, writtenReady, validCode, validationBusy, codePracticeOnly, writtenCheck: checkWrittenAnswer, validateCode, cancel: cancelAi } = usePathAi({
   row, key, token, questionKey, prose, saving, explanationOpen, flushDraft, switchMode, report, notice,
 })
+async function writtenCheck() {
+  const assessment = workspace.value?.evaluateWorking()
+  await checkWrittenAnswer()
+  await assessment
+}
 watch(token, () => {
   cancelAi()
   codePasteRejected.value = false
@@ -235,7 +270,7 @@ onBeforeRouteUpdate((to, from) => {
 
 async function change(action: (current: SavedPath) => Progress): Promise<boolean> {
   if (saving.value || validationBusy.value || !row.value) return false
-  const path = key.value, expected = token.value
+  const path = key.value, expected = token.value, oldWorkspace = { ...workspaceContext.value }
   notice.value = ''
   saving.value = true
   let applied = false
@@ -246,6 +281,7 @@ async function change(action: (current: SavedPath) => Progress): Promise<boolean
       applied = true
       return action(current)
     })
+    if (applied && (action === advance || action === relearnObjective)) retireWorkspace(oldWorkspace)
     return applied && key.value === path
   } catch (e) { report(e); return false }
   finally { saving.value = false }
@@ -368,7 +404,10 @@ async function localCheck() {
     notice.value = t('path.answerFirst')
     return
   }
-  return change(current => gradeLocal(current, value))
+  const assessment = workspace.value?.evaluateWorking()
+  const changed = await change(current => gradeLocal(current, value))
+  await assessment
+  return changed
 }
 async function submitCoding(result: PathAnswerResult) {
   const expected = token.value
@@ -445,8 +484,12 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
             <button class="btn btn-secondary btn-sm" :disabled="saving || waiting" @click="openReview">{{ hasReview ? t('path.resumeReview') : t('path.reviewDue', {count: dueCount}) }}</button>
           </div>
           <p v-if="notice && p.phase === 'lesson'" class="path-notice" role="status">{{ notice }}</p>
+          <StudyWorkspace v-slot="{ open: workspaceOpen }" ref="workspace" :context="workspaceContext"
+            :enabled="!completedTopic" :targets="workspaceTargets" :locked="showPass || saving || waiting || p.outcome !== 'open'"
+            :working-enabled="workspaceActivity?.task.kind === 'calculation'" :evaluation="workspaceEvaluation"
+            @insert="insertWorkspaceAnswer">
           <div class="path-layout">
-            <PathTopics :key="key" ref="topics" :chapters="row.content.chapters" :progress="p"
+            <PathTopics :compact="workspaceOpen" :key="key" ref="topics" :chapters="row.content.chapters" :progress="p"
               :selected="visitedId ?? pos.goal?.id" :active="pos.goal?.id" :reviews="reviews" :busy="saving"
               :error="topicError" @select="selectTopic" />
             <PathPractice v-if="completedTopic && repeatActivity" :key="repeatActivity.id" ref="repeat"
@@ -497,7 +540,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </button>
                 <template v-else>
                   <button class="btn btn-primary" :disabled="saving" @click="change(relearnObjective)">{{ t('path.round.relearn') }}</button>
-                  <button class="btn btn-secondary" :disabled="saving" @click="change(advance)">{{ t('path.round.retry') }}</button>
+                  <button class="btn btn-secondary" :disabled="saving" @click="advanceWithWorkspace">{{ t('path.round.retry') }}</button>
                 </template>
               </div>
             </section>
@@ -546,7 +589,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </template>
                 <div class="path-actions">
                   <button v-if="pos.goal.opening && !revealed" class="btn btn-primary" @click="revealOpening">{{ t('path.showLesson') }}</button>
-                  <button class="btn" :class="pos.goal.opening && !revealed ? 'btn-quiet' : 'btn-primary'" :disabled="saving" @click="change(advance)">
+                  <button class="btn" :class="pos.goal.opening && !revealed ? 'btn-quiet' : 'btn-primary'" :disabled="saving" @click="advanceWithWorkspace">
                     {{ t('path.toPractice') }}
                   </button>
                 </div>
@@ -561,7 +604,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </section>
                 <div v-if="pos.activity.coding && p.outcome === 'open'" class="path-actions"><button class="btn btn-secondary btn-sm" :aria-pressed="!showUnderstanding" @click="showUnderstanding = false">{{ t('coding.self') }}</button><button class="btn btn-secondary btn-sm" :aria-pressed="showUnderstanding" @click="showUnderstanding = true">{{ t('coding.understanding') }}</button></div>
                 <CodingActivity v-if="pos.activity.coding" v-show="!showUnderstanding" :key="questionKey" ref="coding" :row="row" :objective="pos.goal" :activity="pos.activity" :scope="p.phase === 'practice' ? 'practice' : 'check'" :disabled="saving || p.outcome !== 'open'" :allow-restart="!saving" :assisted="p.help !== 'none'" @submit="submitCoding" @restart="change(retryCoding)" />
-                <div v-if="pos.activity.coding && p.outcome !== 'open'" class="path-actions"><button class="btn btn-primary" :disabled="saving" @click="change(advance)">{{ t(p.outcome === 'next' ? afterPractice : 'path.retry') }}</button></div>
+                <div v-if="pos.activity.coding && p.outcome !== 'open'" class="path-actions"><button class="btn btn-primary" :disabled="saving" @click="advanceWithWorkspace">{{ t(p.outcome === 'next' ? afterPractice : 'path.retry') }}</button></div>
                 <div v-if="!pos.activity.coding || showUnderstanding" v-show="!explanationOpen" ref="taskPanel" class="path-task-panel" @focusin="rememberAnswerFocus">
                   <p v-if="pos.goal.requiredEvidence === 'code'" role="status">{{ t('path.code.required') }}</p>
                   <p v-if="independent && p.outcome === 'open'">{{ t(round ? 'path.round.independent' : 'path.independent') }}</p>
@@ -648,7 +691,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                     <p v-if="practiceLast && pos.goal.selfCheckSize" class="path-round-brief">
                       {{ t('path.round.required', { total: pos.goal.selfCheckSize, required: selfCheckRequired(pos.goal.selfCheckSize) }) }}
                     </p>
-                    <button class="btn btn-primary" :disabled="saving" @click="change(advance)">
+                    <button class="btn btn-primary" :disabled="saving" @click="advanceWithWorkspace">
                       {{ t(round ? 'path.round.nextCheck' : p.outcome === 'next' ? afterPractice : 'path.retry') }}
                     </button>
                   </template>
@@ -662,6 +705,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
               <RouterLink class="btn btn-secondary" to="/learn">{{ t('path.paths') }}</RouterLink>
             </section>
           </div>
+          </StudyWorkspace>
           <details class="path-outline path-tools"><summary>{{ t('path.actions') }}</summary>
             <p v-if="actionNotice" class="path-notice" role="status">{{ actionNotice }}</p>
             <details class="path-quality"><summary>{{ t('path.quality.title') }} ({{ pathQuality(row.content).length }})</summary><p>{{ t('path.quality.note') }}</p>

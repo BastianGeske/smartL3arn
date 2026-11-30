@@ -15,6 +15,10 @@ import PathFeedback from './PathFeedback.vue'
 import MathContent from './MathContent.vue'
 import TaskQuestion from './TaskQuestion.vue'
 import TaskResponse from './TaskResponse.vue'
+import StudyWorkspace from './StudyWorkspace.vue'
+import { useWorkspaceIdentity } from '../composables/useWorkspaceIdentity'
+import { answerTargets, insertResult } from '../domain/workspace/answers'
+import { responseText } from '../domain/tasks'
 import CodingActivity from './CodingActivity.vue'
 import { gradeCodingReview } from '../domain/pathReview'
 import type { PathAnswerResult } from '../../shared/learning-paths.mjs'
@@ -31,6 +35,19 @@ const explanationHeading = ref<HTMLElement>(), taskArea = ref<HTMLElement>()
 let previousAnswerControl: HTMLElement | undefined
 const heading = ref<HTMLHeadingElement>(), result = ref<InstanceType<typeof PathFeedback>>()
 const coding = ref<InstanceType<typeof CodingActivity>>()
+const workspace = ref<InstanceType<typeof StudyWorkspace>>()
+const { context: workspaceContext, retire: retireWorkspace } = useWorkspaceIdentity(computed(() => ({
+  owner: JSON.stringify(['path', pathKey(props.row.content)]),
+  task: JSON.stringify(['review', pos.value.goal?.id, activity.value?.id]),
+})))
+const workspaceTargets = computed(() => answerTargets(answer.value, activity.value?.task))
+const workspaceEvaluation = computed(() => activity.value?.task.kind === 'calculation' ? {
+  title: props.row.content.title, question: activity.value.question, task: activity.value.task,
+  answer: responseText(answer.value, activity.value.task),
+} : undefined)
+function insertWorkspaceAnswer(target: string, value: string) {
+  if (!busy.value && session.value.outcome === 'open') edit(insertResult(answer.value, target, value))
+}
 function checkCoding(result: PathAnswerResult) { return change(row => gradeCodingReview(row, result)) }
 function restartCoding() { return change(({ progress }) => ({ ...progress, reviewSession: { ...progress.reviewSession!, outcome: 'open', retry: true, assisted: false, hintRevealed: false } })) }
 const feedback = computed(() => session.value?.outcome !== 'open' && activity.value
@@ -97,7 +114,8 @@ async function change(action: (row: SavedPath) => Progress) {
   if (busy.value) return
   busy.value = true
   message.value = ''
-  try { await flush(); await update(action) } catch (error) { report(error) }
+  const previousWorkspace = { ...workspaceContext.value }
+  try { await flush(); await update(action); if ((action === advanceWorkspaceReview || action === retryWorkspaceReview)) retireWorkspace(previousWorkspace) } catch (error) { report(error) }
   finally { busy.value = false }
 }
 function submit(reveal = false) {
@@ -105,8 +123,11 @@ function submit(reveal = false) {
   const value = answer.value
   const error = !reveal && reviewAnswerError(activity.value.task, value)
   if (error) { message.value = t(error); return }
+  if (!reveal) void workspace.value?.evaluateWorking()
   return change(row => gradeReview(row, value, reveal))
 }
+function advanceWorkspaceReview(row: SavedPath): Progress { return nextReview(row) }
+function retryWorkspaceReview(row: SavedPath): Progress { return nextReview(row, true) }
 function hint() {
   return change(({progress}) => ({ ...recordContact(progress, session.value.queue[0]!, 'practice'), reviewSession: { ...progress.reviewSession!, assisted: true, hintRevealed: true } }))
 }
@@ -136,7 +157,10 @@ async function backToAnswer() {
 }
 </script>
 <template>
-  <section v-if="session && activity" class="path-study path-review">
+  <StudyWorkspace v-if="session && activity" ref="workspace" :context="workspaceContext" :targets="workspaceTargets"
+    :locked="busy || session.outcome !== 'open'" :working-enabled="activity.task.kind === 'calculation'"
+    :evaluation="workspaceEvaluation" @insert="insertWorkspaceAnswer">
+  <section class="path-study path-review">
     <header class="path-review-heading">
       <div class="path-step-heading">
         <p class="page-kicker">{{ t('path.delayedReview') }}</p>
@@ -179,12 +203,13 @@ async function backToAnswer() {
       <p>{{ pos.goal?.goal }} · {{ t(`path.case.${session.caseType}`) }}</p>
       <PathFeedback v-if="feedback && !activity.coding" ref="result" :activity="activity" :result="feedback" />
       <div class="path-actions">
-        <button class="btn btn-primary" :disabled="busy" @click="change(row => nextReview(row))">{{ t(session.queue.length > 1 ? 'path.nextReview' : 'path.finishReview') }}</button>
+        <button class="btn btn-primary" :disabled="busy" @click="change(advanceWorkspaceReview)">{{ t(session.queue.length > 1 ? 'path.nextReview' : 'path.finishReview') }}</button>
         <button v-if="!session.retry && (session.assisted || session.outcome === 'incorrect')" class="btn btn-secondary" :disabled="busy"
-          @click="change(row => nextReview(row, true))">{{ t('path.reviewPractice') }}</button>
+          @click="change(retryWorkspaceReview)">{{ t('path.reviewPractice') }}</button>
       </div>
     </template>
     </div>
     <p v-if="message" role="alert">{{ message }}</p>
   </section>
+  </StudyWorkspace>
 </template>

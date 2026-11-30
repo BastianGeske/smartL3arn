@@ -472,7 +472,7 @@ For AI-generated updates, use the standalone **[German update prompt template](d
 ### AI prompt for high-quality flashcards
 
 The complete, copyable **[German flashcard prompt template](docs/flashcard-prompt.md)**
-was checked against the current task schema and importer on **13 November 2026**.
+was checked against the current task schema and importer on **30 November 2026**.
 Replace its placeholders with your material, learning goal, card count, and local
 or AI evaluation preference. Save the generated JSON as a UTF-8 `.json` file and
 use **Import JSON** on Home.
