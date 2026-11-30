@@ -61,6 +61,7 @@ interface SmartBucket {
 export function buildSmartQueueFromBuckets(
   sourceBuckets: SmartBucket[],
   interleaving: boolean,
+  random = Math.random,
 ): SmartQueueItem[] {
   const buckets = sourceBuckets.map((bucket) => ({ ...bucket, cards: [...bucket.cards] }))
   if (!interleaving) {
@@ -71,15 +72,23 @@ export function buildSmartQueueFromBuckets(
   }
 
   const queue: SmartQueueItem[] = []
-  let added = true
-  while (added) {
-    added = false
-    buckets.forEach((bucket) => {
-      const card = bucket.cards.shift()
-      if (!card) return
+  let round = buckets.filter(bucket => bucket.cards.length)
+  while (round.length) {
+    // The caller randomizes the first round. Re-mix subsequent rounds rather
+    // than repeating a predictable A–B–C pattern for the entire session.
+    if (queue.length) {
+      shuffleInPlace(round, random)
+      const previousDeck = queue[queue.length - 1]!.deckId
+      if (round.length > 1 && round[0]!.deckId === previousDeck) {
+        const other = 1 + Math.floor(random() * (round.length - 1))
+        ;[round[0], round[other]] = [round[other]!, round[0]!]
+      }
+    }
+    round.forEach((bucket) => {
+      const card = bucket.cards.shift()!
       queue.push({ deckId: bucket.deckId, cardId: card.id })
-      added = true
     })
+    round = round.filter(bucket => bucket.cards.length)
   }
   return queue
 }
@@ -108,7 +117,7 @@ export function buildSmartStudyQueue(
 
   const purposes = new Map(selectedDecks.map(deck => [deck.id, new Map(deck.cards.map(card => [card.id, studyPurpose(deck, card)]))]))
   return {
-    queue: buildSmartQueueFromBuckets(shuffleInPlace(buckets, random), config.techniques.interleaving).map(item => {
+    queue: buildSmartQueueFromBuckets(shuffleInPlace(buckets, random), config.techniques.interleaving, random).map(item => {
       return { ...item, purpose: purposes.get(item.deckId)!.get(item.cardId)! }
     }),
     mode: hasCore ? 'core' : 'practice',

@@ -29,6 +29,33 @@ const standardRate = async (rating: 0 | 1 | 2 | 3) => { const s = useStudyStore(
 const smartRate = async (rating: 0 | 1 | 2 | 3) => { const s = useSmartStudyStore(); s.reveal(); await s.rate(rating) }
 
 describe('shared learning policy', () => {
+  it('prefers a different ready deck when delayed retries meet the end of the mixed main queue', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const library = useLibraryStore()
+    await library.addCard(deck.id, 'Second', 'Answer')
+    const other = await library.createDeck('Other')
+    await library.addCard(other.id, 'Other question', 'Answer')
+    const settings = useSettingsStore()
+    settings.smartConfig.deckIds = [deck.id, other.id]
+    settings.smartConfig.techniques.interleaving = true
+    const smart = useSmartStudyStore()
+    expect(await smart.start()).toBe(true)
+    expect(smart.currentDeck?.id).toBe(deck.id)
+    await smartRate(0)
+    expect(smart.currentDeck?.id).toBe(other.id)
+    await smartRate(0)
+    const active = smart.currentCard!.id
+    expect(smart.currentDeck?.id).toBe(deck.id)
+    vi.advanceTimersByTime(PRACTICE_DELAY_MS)
+    expect(smart.currentCard!.id).toBe(active)
+    await smartRate(2)
+    expect(smart.currentDeck?.id).toBe(other.id)
+    expect(smart.currentItem?.purpose).toBe('relearning')
+    await smartRate(2)
+    expect(smart.currentDeck?.id).toBe(deck.id)
+    await smartRate(2)
+    expect(smart.isDone).toBe(true)
+  })
   it.each([[0, 2], [0, 3], [1, 2], [1, 3]] as const)('protects a retained standard session after Smart Study rating %s until rating %s is ready', async (rating, finalRating) => {
     const standard = useStudyStore()
     standard.start(deck.id)

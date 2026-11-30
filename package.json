@@ -1,7 +1,7 @@
 {
   "name": "smartl3arn",
-  "version": "1.0.23",
-  "nativeBuildNumber": 22,
+  "version": "1.0.25",
+  "nativeBuildNumber": 24,
   "description": "smartL3arn flashcard app with evidence-based learning techniques",
   "main": "main.js",
   "scripts": {

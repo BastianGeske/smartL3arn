@@ -73,7 +73,7 @@ Typical use cases:
 
 **Standard study session**
 
-- Due cards sorted into two priority groups: overdue first, then today-due
+- Cards sorted into priority groups: overdue first, then flagged extra practice, then today-due/new cards
 - Cards shuffled within each group to avoid memorising the order
 - Again/Hard cards can return in a learning phase, after at least ten minutes
 - Session statistics bar (live counts of Again / Hard / Good / Easy)
@@ -88,7 +88,7 @@ Typical use cases:
   - Active recall by typing the answer
   - Confidence check (Not sure / Maybe / Confident)
   - Elaborative why-prompt (free-text explanation)
-  - Interleaving (round-robin across selected decks)
+  - Interleaving (alternate selected decks with a newly shuffled order each round)
 - Session length: 10 min, 25 min (Pomodoro), or no limit
 - Live countdown timer in the header
 - When a 25-minute Pomodoro timer expires, a 7-minute break is shown before the next Pomodoro round; completing the queue earlier finishes the session directly
@@ -102,7 +102,7 @@ Typical use cases:
 - Four-button Smart Study queue control: Good/Easy leave the session; Hard permits one retry and Again two, each after at least ten minutes
 - Again/Hard cards are marked for extra practice and stay eligible across Smart Study sessions until later rated Good/Easy
 - Queue priority within each deck: overdue cards first, then extra-practice Again/Hard cards, then today's due/new cards; if nothing is due or flagged, Smart Study offers a voluntary practice round across the selected decks
-- Each session randomizes cards within these priority groups (with a bias toward weaker cards) and the starting deck order; interleaving still alternates decks. The same queue logic runs on every platform.
+- Each session randomizes cards within these priority groups (with a bias toward weaker cards). With interleaving enabled, each round takes one card per nonempty deck in a newly randomized deck order; the same deck cannot appear twice in a row while another deck still has cards. With interleaving disabled, randomly ordered deck blocks remain together. A single deck is shuffled too. The same queue logic runs on every platform.
 - Session stats logged per deck (streak compatible)
 
 **Import and export**

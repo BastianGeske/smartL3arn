@@ -29,6 +29,7 @@ export function buildStandardQueue(
   shuffleInPlace(dueToday, random)
 
   const focus = cards.filter(card => !isDue(card, today) && deck.cardStats?.[card.id]?.smartNeedsPractice).map(card => card.id)
+  shuffleInPlace(focus, random)
   const queue = [...overdue, ...focus, ...dueToday]
   if (queue.length) return queue
   return shuffleInPlace(cards.map((card) => card.id), random)

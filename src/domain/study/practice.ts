@@ -23,8 +23,9 @@ export function recordPractice(deck: Deck, card: Card, rating: Rating, purpose: 
   }
 }
 /** Select only between attempts: never replace an answer currently being edited. */
-export function advanceReady<T>(queue: T[], index: number, ready: (item: T) => boolean): void {
-  const next = queue.findIndex((item, i) => i >= index && ready(item))
+export function advanceReady<T>(queue: T[], index: number, ready: (item: T) => boolean, prefer?: (item: T) => boolean): void {
+  let next = prefer ? queue.findIndex((item, i) => i >= index && ready(item) && prefer(item)) : -1
+  if (next < 0) next = queue.findIndex((item, i) => i >= index && ready(item))
   if (next < 0) queue.splice(index)
   else if (next !== index) queue.splice(index, 0, queue.splice(next, 1)[0]!)
 }

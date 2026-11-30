@@ -424,7 +424,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
       advanceReady(value.queue, value.index, entry => {
         const entryDeck = library.deckById(entry.deckId)
         return Boolean(entryDeck && practiceReady(entryDeck, entry.cardId))
-      })
+      }, settings.smartConfig.techniques.interleaving ? entry => entry.deckId !== item.deckId : undefined)
       resetAttempt(value)
       if (value.index >= value.queue.length) {
         stopTimer()
