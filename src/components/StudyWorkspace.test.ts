@@ -71,3 +71,64 @@ it('reports AI failure while retaining working and not emitting answer changes',
   expect(wrapper!.emitted('insert')).toBeUndefined()
   expect((await loadWorkspace(context)).working[0]?.value).toBe('Keep this')
 })
+
+it('resizes from a captured divider using the visible width and available space', async () => {
+  let reportSize!: (width: number) => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: ResizeObserverCallback) { reportSize = width => callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver) }
+    observe() { reportSize(1000) }
+    disconnect() {}
+  })
+  try {
+    localStorage.setItem('workspace.width', '640')
+    await view()
+    const handle = wrapper!.find('[role="separator"]')
+    expect(wrapper!.find('input[type="range"]').exists()).toBe(false)
+    expect(handle.attributes('aria-valuenow')).toBe('616')
+    expect(handle.attributes('aria-valuemax')).toBe('616')
+    const capture = vi.fn()
+    ;(handle.element as HTMLElement).setPointerCapture = capture
+    async function pointer(type: string, x: number) {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 })
+      Object.defineProperties(event, { pointerId: { value: 7 }, pointerType: { value: 'mouse' } })
+      handle.element.dispatchEvent(event)
+      await wrapper!.vm.$nextTick()
+    }
+    await pointer('pointerdown', 400)
+    expect(capture).toHaveBeenCalledWith(7)
+    await pointer('pointermove', 420)
+    expect(handle.attributes('aria-valuenow')).toBe('596')
+    await pointer('pointermove', 300)
+    expect(handle.attributes('aria-valuenow')).toBe('616')
+    await pointer('pointerup', 300)
+    await pointer('pointermove', 500)
+    expect(handle.attributes('aria-valuenow')).toBe('616')
+    expect(wrapper!.classes()).not.toContain('is-resizing')
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('offers keyboard resizing and keeps a saved preference when the viewport narrows', async () => {
+  let reportSize!: (width: number) => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: ResizeObserverCallback) { reportSize = width => callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver) }
+    observe() { reportSize(1200) }
+    disconnect() {}
+  })
+  try {
+    await view()
+    const handle = wrapper!.find('[role="separator"]')
+    await handle.trigger('keydown', { key: 'ArrowLeft' })
+    expect(handle.attributes('aria-valuenow')).toBe('440')
+    await handle.trigger('keydown', { key: 'Home' })
+    expect(handle.attributes('aria-valuenow')).toBe('360')
+    await handle.trigger('keydown', { key: 'End' })
+    expect(handle.attributes('aria-valuenow')).toBe('640')
+    reportSize(800); await wrapper!.vm.$nextTick()
+    expect(handle.attributes('aria-valuenow')).toBe('416')
+    expect(localStorage.getItem('workspace.width')).toBe('640')
+    reportSize(700); await wrapper!.vm.$nextTick()
+    expect(wrapper!.find('[role="separator"]').exists()).toBe(false)
+    reportSize(1200); await wrapper!.vm.$nextTick()
+    expect(wrapper!.find('[role="separator"]').attributes('aria-valuenow')).toBe('640')
+  } finally { vi.unstubAllGlobals() }
+})

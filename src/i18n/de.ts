@@ -2,6 +2,9 @@ import type { en } from './en'
 
 
 export const de = {
+  "workspace.resize": "Breite des Arbeitsbereichs ändern",
+  "workspace.resizeHint": "Trennkante ziehen oder Pfeiltasten verwenden. Doppelklick setzt die Standardbreite zurück.",
+
   "workspace.adoptAll": "Alle Notizen als Rechenweg übernehmen",
   "workspace.tooManySteps": "Ein Rechenweg kann höchstens 50 Schritte enthalten. Übernimm einzelne Notizen oder entferne zunächst Schritte.",
 

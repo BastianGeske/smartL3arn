@@ -1,4 +1,7 @@
 export const en = {
+  "workspace.resize": "Resize workspace",
+  "workspace.resizeHint": "Drag the divider or use arrow keys. Double-click to restore the default width.",
+
   "workspace.adoptAll": "Use all notes as working steps",
   "workspace.tooManySteps": "Working can contain up to 50 steps. Add individual notes or remove existing steps first.",
 

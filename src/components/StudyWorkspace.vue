@@ -25,10 +25,38 @@ const targetId = ref(''), replace = ref<{ target: string; value: string }>(), to
 const checking = ref(false), feedbackError = ref(false), adoptError = ref(false)
 const panel = ref<HTMLElement>()
 watch(open, async value => { if (value) { await nextTick(); panel.value?.focus() } })
-const root = ref<HTMLElement>(), sideBySide = ref(false)
+const root = ref<HTMLElement>(), rootWidth = ref(0), dragging = ref(false)
+const sideBySide = computed(() => rootWidth.value >= 744)
+const maximumWidth = computed(() => Math.max(360, Math.min(640, Math.floor(rootWidth.value - 384))))
+const effectiveWidth = computed(() => Math.min(width.value, maximumWidth.value))
+let drag: { pointer: number; startX: number; startWidth: number } | undefined
+function setWidth(value: number) { width.value = Math.max(360, Math.min(maximumWidth.value, value)) }
+function beginResize(event: PointerEvent) {
+  if (drag || !sideBySide.value || (event.pointerType === 'mouse' && event.button !== 0)) return
+  const handle = event.currentTarget as HTMLElement
+  handle.setPointerCapture(event.pointerId)
+  handle.focus({ preventScroll: true })
+  drag = { pointer: event.pointerId, startX: event.clientX, startWidth: effectiveWidth.value }
+  dragging.value = true
+}
+function moveResize(event: PointerEvent) {
+  if (drag?.pointer !== event.pointerId) return
+  setWidth(drag.startWidth + drag.startX - event.clientX)
+}
+function endResize(event: PointerEvent) {
+  if (drag?.pointer !== event.pointerId) return
+  drag = undefined; dragging.value = false
+}
+function resizeKey(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  setWidth(event.key === 'Home' ? 360 : event.key === 'End' ? maximumWidth.value
+    : effectiveWidth.value + (event.key === 'ArrowLeft' ? 1 : -1) * (event.shiftKey ? 40 : 20))
+}
+watch([open, sideBySide], () => { drag = undefined; dragging.value = false })
 let resize: ResizeObserver | undefined
 onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined') { resize = new ResizeObserver(entries => { sideBySide.value = (entries[0]?.contentRect.width ?? 0) >= 744 }); if (root.value) resize.observe(root.value) }
+  if (typeof ResizeObserver !== 'undefined') { resize = new ResizeObserver(entries => { rootWidth.value = entries[0]?.contentRect.width ?? 0 }); if (root.value) resize.observe(root.value) }
 })
 onBeforeUnmount(() => resize?.disconnect())
 watch(open, value => { try { localStorage.setItem('workspace.open', String(value)) } catch { /* Session only. */ } })
@@ -98,15 +126,23 @@ defineExpose({ evaluateWorking, flush })
 const functions = ['sqrt(', 'sin(', 'cos(', 'tan(', 'ln(', 'log(', 'pi', 'e']
 </script>
 <template>
-  <div ref="root" class="study-workspace" :class="{ 'is-open': open && enabled, 'workspace-wide': sideBySide }" :style="{ '--workspace-width': `${width}px` }">
+  <div ref="root" class="study-workspace" :class="{ 'is-open': open && enabled, 'workspace-wide': sideBySide, 'is-resizing': dragging }" :style="{ '--workspace-width': `${effectiveWidth}px` }">
     <div class="study-workspace-content">
       <button v-if="enabled" ref="toggle" class="btn btn-secondary workspace-toggle" type="button" :aria-expanded="open" :aria-controls="uid" @click="open = !open"><AppIcon name="pencil" />{{ t('workspace.title') }}</button>
       <slot :open="open && enabled" />
     </div>
-    <aside v-if="open && enabled" ref="panel" tabindex="-1" :id="uid" class="study-workspace-panel" :aria-label="t('workspace.title')" @keydown.stop @keyup.stop @keydown.esc.stop="close">
+    <div v-if="open && enabled" class="workspace-panel-shell">
+      <div v-if="sideBySide" class="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical"
+        :aria-label="t('workspace.resize')" :title="t('workspace.resizeHint')"
+        :aria-valuemin="360" :aria-valuemax="maximumWidth" :aria-valuenow="effectiveWidth"
+        :aria-controls="uid" @pointerdown.prevent="beginResize" @pointermove.prevent="moveResize"
+        @pointerup="endResize" @pointercancel="endResize" @lostpointercapture="endResize"
+        @keydown.stop="resizeKey" @keyup.stop @dblclick="width = 420">
+        <AppIcon name="more-horizontal" :size="18" />
+      </div>
+    <aside ref="panel" tabindex="-1" :id="uid" class="study-workspace-panel" :aria-label="t('workspace.title')" @keydown.stop @keyup.stop @keydown.esc.stop="close">
       <header class="workspace-heading"><strong>{{ t('workspace.title') }}</strong><button class="btn btn-quiet btn-sm" type="button" :aria-label="t('workspace.close')" @click="close"><AppIcon name="x" /></button></header>
       <p class="field-hint">{{ t('workspace.local') }}</p>
-      <label class="workspace-resize">{{ t('workspace.width') }}<input v-model.number="width" type="range" min="360" max="640" step="20" /></label>
       <div class="workspace-tabs" role="group" :aria-label="t('workspace.title')"><button v-for="name in (['notes', 'drawing', 'calculator'] as const)" :key="name" class="segment-button" type="button" :aria-pressed="tab === name" @click="tab = name">{{ t(`workspace.${name}`) }}</button></div>
       <p v-if="error" class="form-error" role="alert">{{ t('workspace.saveError') }} <button class="btn btn-secondary btn-sm" type="button" @click="flush">{{ t('workspace.retry') }}</button></p>
       <p v-else class="field-hint" role="status">{{ t(!ready ? 'workspace.loading' : saving ? 'workspace.saving' : 'workspace.saved') }}</p>
@@ -131,27 +167,33 @@ const functions = ['sqrt(', 'sin(', 'cos(', 'tan(', 'ln(', 'log(', 'pi', 'e']
         </section>
       </template>
     </aside>
+    </div>
   </div>
 </template>
 <style>
-.study-workspace { width: 100%; min-width: 0; }
+.study-workspace { width: 100%; min-width: 0; overflow-anchor: none; }
+.workspace-panel-shell { position: sticky; top: 85px; align-self: start; min-width: 0; }
+.study-workspace.is-resizing { user-select: none; cursor: col-resize; }
+.workspace-divider { position: absolute; z-index: 1; left: -24px; top: 0; bottom: 0; width: 24px; display: flex; justify-content: center; align-items: flex-start; padding-top: 20px; cursor: col-resize; touch-action: none; color: var(--text-muted); border-radius: 8px; }
+.workspace-divider .icon { transform: rotate(90deg); }
+.workspace-divider:hover, .workspace-divider:focus-visible, .is-resizing .workspace-divider { background: var(--surface-2); color: var(--text); }
+.workspace-divider:focus-visible { outline: 2px solid var(--border-strong); outline-offset: -2px; }
 .study-workspace-content { min-width: 0; }
 .workspace-toggle { margin-bottom: 16px; }
-.study-workspace-panel { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); overflow-y: auto; max-height: calc(100dvh - 100px); position: sticky; top: 85px; align-self: start; }
+.study-workspace-panel { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); overflow-y: auto; max-height: calc(100dvh - 100px); }
 .workspace-heading, .workspace-actions, .workspace-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .workspace-heading { justify-content: space-between; }
 .workspace-tabs > button { flex: 1; }
-.workspace-resize { display: none; }
 .workspace-keypad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
 .workspace-keypad .btn { min-width: 0; }
 .workspace-history { padding: 0; list-style: none; }
 .workspace-history li, .workspace-working { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px; }
 .workspace-equation { overflow-wrap: anywhere; margin-bottom: 8px; }
 .workspace-working .working-steps, .study-workspace-panel .working-steps { margin-bottom: 12px; }
-.study-workspace.is-open.workspace-wide { display: grid; grid-template-columns: minmax(360px, 1fr) min(var(--workspace-width), calc(100% - 384px)); gap: 24px; }
-.workspace-wide .workspace-resize { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.study-workspace.is-open.workspace-wide { display: grid; grid-template-columns: minmax(360px, 1fr) var(--workspace-width); gap: 24px; }
 .study-workspace.is-open:not(.workspace-wide) { padding-bottom: 52dvh; }
-.study-workspace:not(.workspace-wide) > .study-workspace-panel { position: fixed; z-index: 70; top: auto; bottom: 0; left: 0; right: 0; height: 50dvh; max-height: 65dvh; border-radius: 20px 20px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 32px #0002; }
+.study-workspace:not(.workspace-wide) > .workspace-panel-shell { position: static; }
+.study-workspace:not(.workspace-wide) > .workspace-panel-shell > .study-workspace-panel { position: fixed; z-index: 70; top: auto; bottom: 0; left: 0; right: 0; height: 50dvh; max-height: 65dvh; border-radius: 20px 20px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 32px #0002; }
 .path-layout > .study-workspace { min-width: 0; grid-column: 1; }
 .study-workspace.is-open > .study-workspace-content > .path-layout { grid-template-columns: minmax(0, 1fr); }
 .study-workspace.is-open > .study-workspace-content > .path-layout > .path-topic-navigation { grid-column: 1; grid-row: 1; position: static; }
