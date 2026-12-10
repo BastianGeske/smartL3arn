@@ -1,3 +1,4 @@
+import { useGeneratedCard } from '../composables/useGeneratedCard'
 import { useStudyAvailability } from '../composables/useStudyAvailability'
 import { advanceReady, practiceReady, recordPractice, retryLimit } from '../domain/study/practice'
 import { locale, type TranslationKey } from '../i18n'
@@ -53,6 +54,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   const settings = useSettingsStore()
   const ui = useUiStore()
   const session = ref<SmartSessionState | null>(null)
+  const attemptSequence = ref(0)
   const evaluationError = ref<TranslationKey | null>(null)
   const inputError = ref<TranslationKey | null>(null)
   const clockNow = ref(Date.now())
@@ -69,10 +71,11 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     const item = currentItem.value
     return item ? library.deckById(item.deckId) : undefined
   })
-  const currentCard = computed(() => {
+  const sourceCard = computed(() => {
     const item = currentItem.value
     return currentDeck.value?.cards.find((card) => card.id === item?.cardId)
   })
+  const { currentCard, generationError } = useGeneratedCard(sourceCard, () => [attemptSequence.value, session.value?.index])
   const remainingMs = computed(() => {
     const value = session.value
     if (!value?.durationMs) return 0
@@ -98,7 +101,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
 
   const { availability, refreshAvailability } = useStudyAvailability(selectedDecks)
   const content = computed(() => {
-    const card = currentCard.value
+    const card = sourceCard.value
     return card && JSON.stringify([currentItem.value?.deckId, card.id, card.front, card.back, card.task])
   })
   let attemptContent: string | undefined
@@ -148,6 +151,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
           }
         }
       }
+      attemptSequence.value++
       session.value = {
         queue: plan.queue,
         mode: plan.mode,
@@ -237,6 +241,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   async function checkAnswer(): Promise<void> {
+    if (generationError.value) return
     const value = session.value
     const card = currentCard.value
     const deck = currentDeck.value
@@ -345,6 +350,14 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     value.phase = 'reviewing'
   }
 
+  function skipGenerationError() {
+    const value = session.value
+    if (!value || !generationError.value || value.isEvaluating) return
+    value.index++
+    resetAttempt(value)
+    if (value.index >= value.queue.length) stopTimer()
+  }
+
   function skip(): void {
     refreshAttempt()
     evaluationError.value = null
@@ -375,10 +388,10 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     const value = session.value
     const item = currentItem.value
     const index = value?.index
-    if (!value || !item || value.phase !== 'reviewing' || value.timeUp || value.sessionSaved || refreshAttempt()) return
+    if (generationError.value || !value || !item || value.phase !== 'reviewing' || value.timeUp || value.sessionSaved || refreshAttempt()) return
     await library.persist(() => {
       const deck = currentDeck.value
-      const card = currentCard.value
+      const card = sourceCard.value
       if (session.value !== value || value.index !== index || currentItem.value !== item || !deck || !card
         || value.phase !== 'reviewing' || value.timeUp || value.sessionSaved || refreshAttempt()
         || (value.durationMs && Date.now() >= value.startTime + value.durationMs)
@@ -472,7 +485,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     clockNow,
     currentItem,
     currentDeck,
-    currentCard,
+    currentCard, generationError, skipGenerationError,
     remainingMs,
     breakRemainingMs,
     isBreak,

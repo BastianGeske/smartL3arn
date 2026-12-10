@@ -138,6 +138,7 @@ function adjustFlashcardHeight(): void {
       </div>
     </StudyCompletion>
 
+    <section v-else-if="study.generationError" role="alert" class="card"><p>{{ t('task.generationError') }}</p><button class="btn btn-secondary" @click="study.skipGenerationError">{{ t('task.generationSkip') }}</button></section>
     <template v-else-if="study.currentCard">
       <main class="study-main">
         <p v-if="study.currentPurpose === 'practice'" class="field-hint">{{ t('study.practiceNote') }}</p>

@@ -9,7 +9,7 @@ type TaskBase = { explanation?: string }
 export type TaskDefinition = TaskBase & (
   | { kind: 'short_text' }
   | { kind: 'long_text' }
-  | { kind: 'calculation'; answer: CalculationAnswer; solutionSteps?: WorkingStep[] }
+  | { kind: 'calculation'; answer: CalculationAnswer; solutionSteps?: WorkingStep[]; generation?: import('./generation.mjs').Generation }
   | { kind: 'single_choice'; options: TaskItem[]; correctIds: string[] }
   | { kind: 'multiple_choice'; options: TaskItem[]; correctIds: string[] }
   | { kind: 'true_false'; correct: boolean }

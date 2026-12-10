@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { generateTask } from '../../shared/generation.mjs'
+import { taskSolution } from '../../shared/tasks.mjs'
 import { taskQuality } from '../domain/taskQuality'
 import type { SplitDraft } from '../domain/splitMatching'
 import SplitMatchingEditor from './SplitMatchingEditor.vue'
@@ -41,7 +43,12 @@ const qualityHints = computed(() => {
 })
 const textTask = computed(() => task.value.kind === 'short_text' || task.value.kind === 'long_text')
 const previewCard = computed(() => {
-  try { return cardContent(front.value, back.value, task.value) }
+  try {
+    const card = cardContent(front.value, back.value, task.value)
+    if (card.task?.kind !== 'calculation' || !card.task.generation) return card
+    const result = generateTask(card.task, card.front, 1)
+    return { front: result.front, task: result.task, back: taskSolution(result.task, result.front)! }
+  }
   catch { return { front: front.value, back: back.value, task: task.value } }
 })
 watch(() => `${task.value.kind}:${task.value.kind === 'calculation' ? task.value.answer.kind : ''}`, () => { previewResponse.value = initialResponse(task.value); previewSolution.value = false; taskError.value = null })
@@ -199,7 +206,7 @@ async function save(): Promise<void> {
           :aria-invalid="error && !back.trim()"
           @input="error = false"
         />
-        <fieldset class="task-editor-fields" :disabled="saving"><TaskConfigEditor v-model="task" :disabled="saving" :hints="qualityHints" @convert-single="convertSingle" /></fieldset>
+        <fieldset class="task-editor-fields" :disabled="saving"><TaskConfigEditor v-model="task" :front="front" :disabled="saving" :hints="qualityHints" @convert-single="convertSingle" /></fieldset>
         <p v-if="taskError" class="form-error" role="alert">{{ t(taskError) }}</p>
         <details class="task-details task-preview"><summary>{{ t('task.preview') }}</summary><TaskQuestion :card="previewCard" interactive /><TaskResponse :key="`${task.kind}:${task.kind === 'calculation' ? task.answer.kind : ''}`" :task="task" :front="front" :model-value="previewResponse" @update:model-value="previewResponse = $event" /><button class="btn btn-quiet btn-sm" type="button" @click="previewSolution = !previewSolution">{{ t('task.previewSolution') }}</button><MathContent v-if="previewSolution" :text="previewCard.back" /></details>
         <p v-if="error" class="form-error" aria-live="polite">

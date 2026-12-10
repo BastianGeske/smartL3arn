@@ -1,4 +1,5 @@
-// Shared by every persistence adapter, including Electron. No expression evaluation.
+import { normalizeGeneration, generateTask } from './generation.mjs'
+// Shared by every persistence adapter, including Electron. Uses the bounded calculator grammar.
 export class TaskValidationError extends Error {
   constructor(code = 'invalid') { super(`Invalid task: ${code}`); this.code = code }
 }
@@ -39,7 +40,13 @@ export function normalizeTask(value, front) {
   switch (task.kind) {
     case 'short_text': case 'long_text': break
     case 'calculation': {
-      const a = value.answer
+      let a = value.answer
+      if (value.generation && record(a)) {
+        if (a.kind === 'number') a = { ...a, value: '0' }
+        else if (a.kind === 'fraction') a = { ...a, numerator: '0', denominator: '1' }
+        else if (a.kind === 'quantity' && Array.isArray(a.pairs)) a = { ...a, pairs: a.pairs.map(p => ({ ...p, value: '0' })) }
+        else if (a.kind === 'formula') a = { ...a, value: 'x' }
+      }
       if (!record(a)) fail()
       switch (a.kind) {
         case 'number': task.answer = { kind: a.kind, value: numberValue(a.value), ...tolerance(a.tolerance) }; break
@@ -62,6 +69,13 @@ export function normalizeTask(value, front) {
         if (typeof s.value !== 'string' || s.value.length > 4000) fail()
         return { kind: s.kind, value: s.value.trim() }
       }).filter(s => s.value)
+      if (value.generation !== undefined) {
+        try {
+          task.generation = normalizeGeneration(value.generation, task.answer)
+          const preview = generateTask(task, front, 1)
+          task.answer = preview.task.answer
+        } catch { fail('invalidMath') }
+      }
       break
     }
     case 'single_choice': case 'multiple_choice': {

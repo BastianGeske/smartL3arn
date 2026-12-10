@@ -104,3 +104,35 @@ it('saves both inline edits when they queue behind another library write', async
   const saved = (await new BrowserStorage().load()).decks[0]?.cards[0]
   expect(saved).toMatchObject({ id: card.id, front: 'New front', back: 'New back', task: { kind: 'short_text' } })
 })
+
+it('keeps generated standard-study values stable and schedules the template', async () => {
+  const library = useLibraryStore()
+  const deck = await library.createDeck('Generated')
+  await library.addCard(deck.id, '{a}+1', '', { kind: 'calculation', answer: { kind: 'number', value: '0' }, generation: { parameters: { a: { min: 1, max: 100 } }, answer: { kind: 'number', expression: 'a+1' } } })
+  const study = useStudyStore()
+  study.start(deck.id)
+  const instance = study.currentCard
+  expect(instance?.front).not.toContain('{a}')
+  study.flip()
+  expect(study.currentCard).toBe(instance)
+  await study.rate(2)
+  expect(library.deckById(deck.id)?.cards[0]?.front).toBe('{a}+1')
+  expect(library.deckById(deck.id)?.cards[0]?.task).toEqual(expect.objectContaining({ generation: expect.any(Object) }))
+})
+
+it('skips failed standard generation without changing the library', async () => {
+  const library = useLibraryStore()
+  const deck = await library.createDeck('Broken')
+  await library.addCard(deck.id, 'Question', 'Answer')
+  const study = useStudyStore()
+  study.start(deck.id)
+  library.deckById(deck.id)!.cards[0]!.task = { kind: 'calculation', answer: { kind: 'number', value: '0' }, generation: { parameters: { a: { min: 0, max: 0 } }, answer: { kind: 'number', expression: '1/a' } } }
+  expect(study.generationError).toBe(true)
+  const before = JSON.stringify(library.decks)
+  study.flip()
+  await study.rate(0)
+  study.skipGenerationError()
+  expect(study.complete).toBe(true)
+  expect(study.sessionStats.reviewed).toBe(0)
+  expect(JSON.stringify(library.decks)).toBe(before)
+})

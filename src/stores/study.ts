@@ -1,7 +1,8 @@
+import { useGeneratedCard } from '../composables/useGeneratedCard'
 import { useStudyAvailability } from '../composables/useStudyAvailability'
 import { advanceReady, practiceReady, recordPractice, retryLimit, studyPurpose } from '../domain/study/practice'
 import type { StudyPurpose } from '../domain/types'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { buildStandardQueue } from '../domain/study/standardQueue'
 import { scheduleCard } from '../domain/scheduling/fsrs'
@@ -30,6 +31,7 @@ export const useStudyStore = defineStore('study', () => {
   const phase = ref<'main' | 'learning'>('main')
   const index = ref(0)
   const flipped = ref(false)
+  const attemptSequence = ref(0)
   const purposes = ref<Record<string, StudyPurpose>>({})
   const retries = ref<Record<string, number>>(Object.create(null))
   const currentPurpose = computed(() => phase.value === 'learning' && purposes.value[currentCard.value?.id || ''] !== 'practice' ? 'relearning' : purposes.value[currentCard.value?.id || ''])
@@ -41,9 +43,11 @@ export const useStudyStore = defineStore('study', () => {
   const currentQueue = computed(() => (
     phase.value === 'main' ? mainQueue.value : learningQueue.value
   ))
-  const currentCard = computed(() => (
+  const sourceCard = computed(() => (
     deck.value?.cards.find((card) => card.id === currentQueue.value[index.value])
   ))
+  const { currentCard, generationError } = useGeneratedCard(sourceCard, () => [attemptSequence.value, phase.value, index.value])
+  watch(() => JSON.stringify([sourceCard.value?.front, sourceCard.value?.back, sourceCard.value?.task]), () => { flipped.value = false }, { flush: 'sync' })
   const complete = computed(() => (
     phase.value === 'main'
       ? index.value >= mainQueue.value.length && learningQueue.value.length === 0
@@ -59,6 +63,7 @@ export const useStudyStore = defineStore('study', () => {
     const queue = buildStandardQueue(nextDeck)
     if (!queue.length) return false
     void saveSessions()
+    attemptSequence.value++
     mainQueue.value = queue
     purposes.value = Object.fromEntries(nextDeck.cards.map(card => [card.id, studyPurpose(nextDeck, card)]))
     retries.value = Object.create(null)
@@ -76,18 +81,19 @@ export const useStudyStore = defineStore('study', () => {
   }
 
   function flip(): void {
+    if (generationError.value) return
     flipped.value = !flipped.value
   }
 
   async function rate(rating: Rating): Promise<void> {
     const cardId = currentCard.value?.id
-    if (!cardId || !deck.value || !flipped.value || session.value.saved || ratingWaiting
+    if (generationError.value || !cardId || !deck.value || !flipped.value || session.value.saved || ratingWaiting
       || !practiceReady(deck.value, cardId)) return
     ratingWaiting = true
     const request = library.persist(() => {
       ratingWaiting = false
       const currentDeck = deck.value
-      const card = currentCard.value
+      const card = sourceCard.value
       if (!currentDeck || !card || card.id !== cardId || session.value.saved || !flipped.value
         || !practiceReady(currentDeck, cardId)) return false
 
@@ -125,6 +131,13 @@ export const useStudyStore = defineStore('study', () => {
     finally {
       if (pendingRating === request) { pendingRating = undefined; ratingWaiting = false }
     }
+  }
+
+  function skipGenerationError() {
+    if (!generationError.value) return
+    index.value++
+    if (phase.value === 'main' && index.value >= mainQueue.value.length && learningQueue.value.length) { phase.value = 'learning'; index.value = 0 }
+    flipped.value = false
   }
 
   function appendSession(value: StandardSession): boolean {
@@ -167,7 +180,7 @@ export const useStudyStore = defineStore('study', () => {
     end,
     sessionStats,
     deck,
-    currentCard,
+    currentCard, generationError, skipGenerationError,
     complete,
     start,
     saveSessions,

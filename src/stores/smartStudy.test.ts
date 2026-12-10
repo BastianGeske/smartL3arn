@@ -377,3 +377,38 @@ describe('serialized AI length validation', () => {
     expect(smart.inputError).toBeNull()
   })
 })
+
+it('grades generated values while persisting the original template', async () => {
+  const library = useLibraryStore()
+  await smart.end()
+  const deck = await library.createDeck('Generated')
+  const task: TaskDefinition = { kind: 'calculation', answer: { kind: 'number', value: '0' }, generation: { parameters: { a: { min: 1, max: 100 } }, answer: { kind: 'number', expression: 'a+1' } } }
+  await library.addCard(deck.id, '{a}+1', '', task)
+  const settings = useSettingsStore()
+  settings.smartConfig.deckIds = [deck.id]
+  settings.smartConfig.evaluationMode = 'local'
+  await smart.start()
+  const instance = smart.currentCard!
+  expect(instance.front).not.toContain('{a}')
+  if (instance.task?.kind !== 'calculation' || instance.task.answer.kind !== 'number') throw Error()
+  smart.setResponse({ kind: 'text', value: instance.task.answer.value })
+  expect(smart.currentCard).toBe(instance)
+  await smart.checkAnswer()
+  expect(smart.session?.evaluation?.verdict).toBe('correct')
+  await smart.rate(2)
+  expect(library.deckById(deck.id)?.cards[0]?.front).toBe('{a}+1')
+  expect(library.deckById(deck.id)?.cards[0]?.task).toEqual(expect.objectContaining({ generation: expect.any(Object) }))
+})
+
+it('skips failed generation without recording a review', async () => {
+  const library = useLibraryStore()
+  const card = smart.currentDeck!.cards[0]!
+  card.task = { kind: 'calculation', answer: { kind: 'number', value: '0' }, generation: { parameters: { a: { min: 0, max: 0 } }, answer: { kind: 'number', expression: '1/a' } } }
+  expect(smart.generationError).toBe(true)
+  const before = JSON.stringify(library.decks)
+  await smart.checkAnswer()
+  smart.skipGenerationError()
+  expect(smart.session?.sessionStats.reviewed).toBe(0)
+  expect(JSON.stringify(library.decks)).toBe(before)
+  expect(smart.isDone).toBe(true)
+})

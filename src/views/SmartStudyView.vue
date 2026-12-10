@@ -230,6 +230,7 @@ async function exit(): Promise<void> {
       </div>
     </StudyCompletion>
 
+    <section v-else-if="smart.generationError" role="alert" class="card"><p>{{ t('task.generationError') }}</p><button class="btn btn-secondary" @click="smart.skipGenerationError">{{ t('task.generationSkip') }}</button></section>
     <main v-else-if="smart.currentCard && smart.currentDeck" class="smart-study-main">
       <StudyWorkspace :context="workspaceContext" :targets="workspaceTargets"
         :locked="smart.session.phase !== 'asking' || smart.session.isEvaluating"

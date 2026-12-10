@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GenerationEditor from './GenerationEditor.vue'
 import TaskQualityHints from './TaskQualityHints.vue'
 import type { TaskQualityHint } from '../domain/taskQuality'
 import AppIcon from './AppIcon.vue'
@@ -10,13 +11,14 @@ import MathInput from './MathInput.vue'
 import WorkingSteps from './WorkingSteps.vue'
 import NumberInput from './NumberInput.vue'
 const task = defineModel<TaskDefinition>({ required: true })
-defineProps<{ disabled?: boolean; hints?: TaskQualityHint[] }>()
+defineProps<{ front?: string; disabled?: boolean; hints?: TaskQualityHint[] }>()
 defineEmits<{ convertSingle: [] }>()
 const { t } = useI18n()
 function focusExplanation() { document.getElementById('task-explanation')?.focus() }
 function changeFormat(event: Event) {
   if (task.value.kind !== 'calculation') return
   const kind = (event.target as HTMLSelectElement).value as CalculationAnswer['kind']
+  delete task.value.generation
   task.value.answer = kind === 'number' ? { kind, value: '' } : kind === 'fraction' ? { kind, numerator: '', denominator: '' } : kind === 'quantity' ? { kind, pairs: [{ value: '', unit: '' }] } : { kind, value: '' }
 }
 function correct(id: string, checked: boolean) {
@@ -57,16 +59,17 @@ function addItem() {
       <label class="field-label" for="task-answer-format">{{ t('task.answerFormat') }}</label>
       <select id="task-answer-format" class="select" :value="task.answer.kind" @change="changeFormat"><option v-for="kind in (['number', 'fraction', 'quantity', 'formula'] as const)" :key="kind" :value="kind">{{ calculationLabel(kind) }}</option></select>
       <label class="field-label">{{ t('task.correctOption') }}</label>
-      <NumberInput v-if="task.answer.kind === 'number'" v-model="task.answer.value" :label="t('task.correctOption')" :disabled="disabled" />
-      <div v-else-if="task.answer.kind === 'fraction'" class="task-pair-row"><NumberInput v-model="task.answer.numerator" integer :label="t('task.numerator')" :placeholder="t('task.numerator')" :disabled="disabled" /><NumberInput v-model="task.answer.denominator" integer :label="t('task.denominator')" :placeholder="t('task.denominator')" :disabled="disabled" /></div>
-      <MathInput v-else-if="task.answer.kind === 'formula'" v-model="task.answer.value" :label="t('task.correctOption')" :disabled="disabled" />
+      <NumberInput v-if="task.answer.kind === 'number'" v-model="task.answer.value" :label="t('task.correctOption')" :disabled="disabled || !!task.generation" />
+      <div v-else-if="task.answer.kind === 'fraction'" class="task-pair-row"><NumberInput v-model="task.answer.numerator" integer :label="t('task.numerator')" :placeholder="t('task.numerator')" :disabled="disabled || !!task.generation" /><NumberInput v-model="task.answer.denominator" integer :label="t('task.denominator')" :placeholder="t('task.denominator')" :disabled="disabled || !!task.generation" /></div>
+      <MathInput v-else-if="task.answer.kind === 'formula'" v-model="task.answer.value" :label="t('task.correctOption')" :disabled="disabled || !!task.generation" />
       <template v-else-if="task.answer.kind === 'quantity'">
         <p class="field-label">{{ t('task.validPairs') }}</p>
-        <div v-for="(pair, i) in task.answer.pairs" :key="i" class="task-edit-row"><NumberInput v-model="pair.value" :label="`${t('task.value')} ${i + 1}`" :placeholder="t('task.value')" :disabled="disabled" /><input v-model="pair.unit" class="input" :aria-label="`${t('task.unit')} ${i + 1}`" :placeholder="t('task.unit')" maxlength="120" /><button class="btn btn-quiet" type="button" :disabled="task.answer.pairs.length <= 1" :aria-label="t('task.remove')" @click="task.answer.pairs.splice(i, 1)"><AppIcon name="x" :size="18" /></button></div>
+        <div v-for="(pair, i) in task.answer.pairs" :key="i" class="task-edit-row"><NumberInput v-model="pair.value" :label="`${t('task.value')} ${i + 1}`" :placeholder="t('task.value')" :disabled="disabled || !!task.generation" /><input v-model="pair.unit" class="input" :aria-label="`${t('task.unit')} ${i + 1}`" :placeholder="t('task.unit')" maxlength="120" /><button class="btn btn-quiet" type="button" :disabled="task.answer.pairs.length <= 1" :aria-label="t('task.remove')" @click="task.answer.pairs.splice(i, 1)"><AppIcon name="x" :size="18" /></button></div>
         <button class="btn btn-secondary btn-sm" type="button" :disabled="task.answer.pairs.length >= 50" @click="task.answer.pairs.push({ value: '', unit: '' })">{{ t('task.addPair') }}</button>
       </template>
       <label v-if="task.answer.kind === 'fraction'"><input v-model="task.answer.reduced" type="checkbox" />{{ t('task.reduced') }}</label>
-      <template v-if="task.answer.kind === 'number' || task.answer.kind === 'quantity'"><label class="field-label" for="task-tolerance">{{ t('task.tolerance') }}</label><input id="task-tolerance" class="input" inputmode="decimal" :value="task.answer.tolerance || ''" placeholder="0" maxlength="2048" @input="task.answer.tolerance = ($event.target as HTMLInputElement).value || undefined" /><p class="field-hint">{{ t('task.toleranceHint') }}</p></template>
+      <template v-if="task.answer.kind === 'number' || task.answer.kind === 'quantity'"><label class="field-label" for="task-tolerance">{{ t('task.tolerance') }}</label><input id="task-tolerance" class="input" inputmode="decimal" :value="task.answer.tolerance || ''" :placeholder="task.generation ? '0,000000001' : '0'" maxlength="2048" @input="task.answer.tolerance = ($event.target as HTMLInputElement).value || undefined" /><p class="field-hint">{{ t('task.toleranceHint') }}</p></template>
+      <GenerationEditor v-model="task" :front="front || ''" />
       <details class="task-details"><summary>{{ t('task.solutionSteps') }}</summary><WorkingSteps :model-value="task.solutionSteps || []" :label="t('task.solutionSteps')" :disabled="disabled" @update:model-value="task.solutionSteps = $event" /></details>
     </template>
     <template v-else-if="task.kind === 'single_choice' || task.kind === 'multiple_choice'">
