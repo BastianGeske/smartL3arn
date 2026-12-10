@@ -106,6 +106,13 @@ describe('typed tasks', () => {
     expect(numericEqual('50%', '0.501', '0.001')).toBe(true)
     expect(numericEqual('50%', '0.5011', '0.001')).toBe(false)
   })
+  it('supports gap tolerances and requires reduced fraction syntax when configured', () => {
+    const gap = { kind: 'cloze', gaps: [{ id: 'n', kind: 'number', answer: '1', tolerance: '0,01' }] } as const
+    expect(evaluateResponse(createCard('{{n}}', '', normalizeTask(gap, '{{n}}')), { kind: 'fields', values: { n: '1,01' } })!.verdict).toBe('correct')
+    const card = createCard('Bruch?', '', { kind: 'calculation', answer: { kind: 'fraction', numerator: '1', denominator: '2', reduced: true } })
+    for (const value of ['2/4', '0,5', '50%', '-1/-2']) expect(evaluateResponse(card, { kind: 'text', value })!.verdict).toBe('incorrect')
+    expect(evaluateResponse(card, { kind: 'text', value: '1/2' })!.verdict).toBe('correct')
+  })
   it('rejects invalid arithmetic inputs and bounds exponents without evaluating code', () => {
     expect(fractionValue('1', '0')).toBeNull()
     expect(parseNumeric('1e9999')).toBeNull()

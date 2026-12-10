@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import type { AnswerEvaluation, Card, StudyResponse, TaskDefinition, TaskKind, WorkingStep, ResponsePart } from './types'
-import { normalizeTask, taskSolution, numericEqual, parseNumeric, fractionValue } from '../../shared/tasks.mjs'
+import { normalizeTask, taskSolution, numericEqual, parseNumeric, fractionValue, isReducedFraction } from '../../shared/tasks.mjs'
 import { normalizeAnswer } from './study/answerSimilarity'
 import { genId } from './importExport'
 
@@ -134,7 +134,7 @@ export function evaluateResponse(card: Pick<Card, 'task'>, response: StudyRespon
     if (a.kind === 'formula') return null
     const actual = responseText(response, task)
     const correct = a.kind === 'number' ? numericEqual(actual, a.value, a.tolerance)
-      : a.kind === 'fraction' ? numericEqual(actual, `${a.numerator}/${a.denominator}`)
+      : a.kind === 'fraction' ? numericEqual(actual, `${a.numerator}/${a.denominator}`) && (!a.reduced || isReducedFraction(actual))
       : response.kind === 'quantity' && a.pairs.some(p => p.unit.trim().normalize('NFKC') === response.unit.trim().normalize('NFKC') && numericEqual(response.value, p.value, a.tolerance))
     return { source: 'local', verdict: correct ? 'correct' : 'incorrect', feedback: t('task.exactChecked') }
   }
@@ -148,7 +148,7 @@ export function evaluateResponse(card: Pick<Card, 'task'>, response: StudyRespon
   if (task.kind === 'cloze') return partEvaluation(task.gaps.map(g => {
     const actual = response.kind === 'fields' ? fieldValue(response.values, g.id) : ''
     const acceptable = [g.answer, ...(g.alternatives || [])]
-    return { label: g.id, expected: g.answer, actual, correct: Boolean(actual.trim()) && acceptable.some(a => g.kind === 'number' ? numericEqual(actual, a) : textBlankEqual(actual, a)) }
+    return { label: g.id, expected: g.answer, actual, correct: Boolean(actual.trim()) && acceptable.some(a => g.kind === 'number' ? numericEqual(actual, a, g.tolerance) : textBlankEqual(actual, a)) }
   }))
   if (task.kind === 'matching') return partEvaluation(task.pairs.map(p => {
     const id = response.kind === 'fields' ? fieldValue(response.values, p.id) : ''

@@ -9,6 +9,7 @@ type Segment = { text: string; html?: string; error?: boolean; block?: boolean }
 type Group = { segments: Segment[]; bold?: boolean }
 
 const mathPattern = /\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/g
+const dollarPattern = /(?<!\\)\$\$([\s\S]+?)\$\$|(?<![\\$])\$(?![\s$])([^\n$]*?\S|[^\s$])(?<!\\)\$(?!\$)/g
 const prosePattern = new RegExp([mathPattern.source, /(\*\*+)/.source, /\r?\n/.source].join('|'), 'g')
 
 function math(text: string, block: boolean): Segment {
@@ -17,7 +18,8 @@ function math(text: string, block: boolean): Segment {
 }
 
 const groups = computed<Group[]>(() => {
-  const { text, formula, block, formatBold } = props
+  const { formula, block, formatBold } = props
+  const text = formula ? props.text : props.text.replace(dollarPattern, (_, display, inline) => display !== undefined ? `\\[${display}\\]` : `\\(${inline}\\)`)
   if (formula) return [{ segments: [math(text, Boolean(block))] }]
 
   let plain: Segment[] = []

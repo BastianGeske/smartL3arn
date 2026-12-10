@@ -6,6 +6,11 @@ import type { StudyResponse, TaskDefinition } from '../domain/types'
 import { t } from '../i18n'
 
 describe('task response controls', () => {
+  it('renders dollar math and preserves an unmatched price', () => {
+    const wrapper = mount(MathContent, { props: { text: '$x^2$ und $$y=2$$ Preis $25' } })
+    expect(wrapper.findAll('.katex')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Preis $25')
+  })
   it('emits selected stable IDs and keeps display order across a disabled retry', async () => {
     const task: TaskDefinition = { kind: 'single_choice', options: [{ id: 'correct', text: 'Richtig' }, { id: 'other', text: 'Falsch' }], correctIds: ['correct'] }
     const wrapper = mount(TaskResponse, { props: { task, front: 'Frage', modelValue: { kind: 'selection', ids: [] } } })

@@ -664,6 +664,7 @@ export const de = {
   "task.numerator": "Zähler",
   "task.denominator": "Nenner",
   "task.tolerance": "Absolute Toleranz (optional)",
+  "task.reduced": "Vollständig gekürzten Bruch verlangen",
   "task.toleranceHint": "Null bedeutet exakter Vergleich. Dezimalkomma und Dezimalpunkt sind gleichwertig.",
   "task.validPairs": "Gültige Wert-Einheit-Paare",
   "task.addPair": "Gültiges Paar hinzufügen",

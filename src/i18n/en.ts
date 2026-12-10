@@ -661,6 +661,7 @@ export const en = {
   "task.numerator": "Numerator",
   "task.denominator": "Denominator",
   "task.tolerance": "Absolute tolerance (optional)",
+  "task.reduced": "Require a fully reduced fraction",
   "task.toleranceHint": "Zero means an exact match. Decimal comma and point are equivalent.",
   "task.validPairs": "Accepted value–unit pairs",
   "task.addPair": "Add accepted pair",

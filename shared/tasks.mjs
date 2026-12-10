@@ -46,7 +46,9 @@ export function normalizeTask(value, front) {
         case 'fraction': {
           const numerator = text(a.numerator, 2048), denominator = text(a.denominator, 2048)
           if (fractionValue(numerator, denominator) === null) fail('invalidMath')
-          task.answer = { kind: a.kind, numerator, denominator }; break
+          if (a.reduced !== undefined && typeof a.reduced !== 'boolean') fail()
+          if (a.reduced && !isReducedFraction(`${numerator}/${denominator}`)) fail('invalidMath')
+          task.answer = { kind: a.kind, numerator, denominator, ...(a.reduced !== undefined ? { reduced: a.reduced } : {}) }; break
         }
         case 'quantity': task.answer = { kind: a.kind, pairs: list(a.pairs).map(p => {
           if (!record(p)) fail()
@@ -79,7 +81,7 @@ export function normalizeTask(value, front) {
     case 'cloze': {
       task.gaps = list(value.gaps).map(g => {
         if (!record(g) || !['text', 'number'].includes(g.kind)) fail()
-        const gap = { id: id(g.id), kind: g.kind, answer: g.kind === 'number' ? numberValue(g.answer) : text(g.answer) }
+        const gap = { id: id(g.id), kind: g.kind, answer: g.kind === 'number' ? numberValue(g.answer) : text(g.answer), ...(g.kind === 'number' ? tolerance(g.tolerance) : {}) }
         if (g.alternatives !== undefined) gap.alternatives = list(g.alternatives, 0).map(v => typeof v === 'string' && !v.trim() ? null : g.kind === 'number' ? numberValue(v) : text(v)).filter(v => v !== null)
         return gap
       })
@@ -175,4 +177,13 @@ export function numericEqual(left, right, tolerance = '0') {
   if (!a || !b || !t || t.numerator < 0n) return false
   const difference = a.numerator * b.denominator - b.numerator * a.denominator
   return (difference < 0n ? -difference : difference) * t.denominator <= t.numerator * a.denominator * b.denominator
+}
+
+export function isReducedFraction(value) {
+  const match = /^([+-]?\d+)\s*\/\s*(\+?\d+)$/.exec(value.trim().replace(/−/g, '-'))
+  if (!match || fractionValue(match[1], match[2]) === null) return false
+  let a = BigInt(match[1]), b = BigInt(match[2])
+  if (a < 0n) a = -a
+  while (b) { const remainder = a % b; a = b; b = remainder }
+  return a === 1n
 }
