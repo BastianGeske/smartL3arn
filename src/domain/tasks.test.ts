@@ -87,6 +87,25 @@ describe('typed tasks', () => {
     expect(numericEqual('3.15001', '3.14', '0.01')).toBe(false)
     expect(numericEqual('1e-3', '0,001')).toBe(true)
   })
+  it.each([
+    ['1.000', '1000'], ['1.234.567,89', '1234567.89'], ['-1.000,5', '-1000.5'],
+    ['0.333', '0,333'], ['0.001', '1e-3'], ['3.14', '3,14'],
+    ['50%', '1/2'], ['-12,5%', '-1/8'], ['1 1/2', '1.5'], ['-1 1/2', '-1.5'],
+    ['3·10^2', '300'], ['2,5·10^-3', '0.0025'], ['1/2%', '0.005'],
+  ])('parses %s exactly as %s', (input, expected) => {
+    expect(numericEqual(input, expected)).toBe(true)
+    const task = { kind: 'calculation', answer: { kind: 'number', value: input } } as const
+    expect(normalizeTask(task, 'Zahl?')).toEqual(task)
+    expect(responseError(task, { kind: 'text', value: input })).toBeNull()
+    expect(evaluateResponse(createCard('Zahl?', '', task), { kind: 'text', value: expected })!.verdict).toBe('correct')
+  })
+  it.each(['1.00,5', '1.234.56', '1 1/0', '3·10^9999', '50%%', '1·10^', '1.000,'])('rejects malformed numeric input %s', input => {
+    expect(parseNumeric(input)).toBeNull()
+  })
+  it('applies exact tolerance to extended notation', () => {
+    expect(numericEqual('50%', '0.501', '0.001')).toBe(true)
+    expect(numericEqual('50%', '0.5011', '0.001')).toBe(false)
+  })
   it('rejects invalid arithmetic inputs and bounds exponents without evaluating code', () => {
     expect(fractionValue('1', '0')).toBeNull()
     expect(parseNumeric('1e9999')).toBeNull()

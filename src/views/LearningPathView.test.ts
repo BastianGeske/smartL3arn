@@ -415,7 +415,7 @@ it('marks each malformed numeric blank and lets the learner correct the same att
   const base = wrapper.get('input[aria-label="basis"]')
   const percentage = wrapper.get('input[aria-label="prozent"]')
   await base.setValue('1/0')
-  await percentage.setValue('25%')
+  await percentage.setValue('25%%')
   await percentage.trigger('keydown', { key: 'Enter' })
   await flushPromises()
   expect(saved()).toMatchObject({ attempt, outcome: 'open', passed: ['anteil'] })

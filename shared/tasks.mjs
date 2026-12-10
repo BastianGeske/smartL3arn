@@ -138,13 +138,27 @@ export function fractionValue(numerator, denominator) {
 }
 export function parseNumeric(value) {
   if (typeof value !== 'string' || value.length > 4097) return null
-  const source = value.trim().replace(/−/g, '-')
+  let source = value.trim().replace(/−/g, '-')
+  const percent = source.endsWith('%')
+  if (percent) source = source.slice(0, -1).trim()
+  const scientific = /^(.+?)\s*·\s*10\^([+-]?\d{1,4})$/.exec(source)
+  if (scientific) source = `${scientific[1].trim()}e${scientific[2]}`
+  const mixed = /^([+-]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(source)
+  if (mixed) {
+    if (mixed.slice(2).some(part => part.length > 2048) || BigInt(mixed[4]) === 0n) return null
+    const denominator = BigInt(mixed[4])
+    const numerator = (BigInt(mixed[2]) * denominator + BigInt(mixed[3])) * (mixed[1] === '-' ? -1n : 1n)
+    return { numerator, denominator: denominator * (percent ? 100n : 1n) }
+  }
+  if (/[.,](?:[eE][+-]?\d+)?$/.test(source)) return null
+  // Only complete German groups with a nonzero leading group are thousands.
+  source = source.replace(/^([+-]?[1-9]\d{0,2}(?:\.\d{3})+)(?=,|[eE]|$)/, group => group.replace(/\./g, ''))
   const fraction = /^([+-]?\d+)\s*\/\s*([+-]?\d+)$/.exec(source)
   if (fraction) {
     if (fractionValue(fraction[1], fraction[2]) === null) return null
     let numerator = BigInt(fraction[1]), denominator = BigInt(fraction[2])
     if (denominator < 0n) { numerator = -numerator; denominator = -denominator }
-    return { numerator, denominator }
+    return { numerator, denominator: denominator * (percent ? 100n : 1n) }
   }
   const match = /^([+-]?)(\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE]([+-]?\d{1,4}))?$/.exec(source)
   if (!match || match[2].length > 2048) return null
@@ -154,7 +168,7 @@ export function parseNumeric(value) {
   let numerator = BigInt((whole || '0') + decimals) * (match[1] === '-' ? -1n : 1n)
   const scale = decimals.length - exponent
   if (scale < 0) numerator *= 10n ** BigInt(-scale)
-  return { numerator, denominator: scale > 0 ? 10n ** BigInt(scale) : 1n }
+  return { numerator, denominator: (scale > 0 ? 10n ** BigInt(scale) : 1n) * (percent ? 100n : 1n) }
 }
 export function numericEqual(left, right, tolerance = '0') {
   const a = parseNumeric(left), b = parseNumeric(right), t = parseNumeric(tolerance)
