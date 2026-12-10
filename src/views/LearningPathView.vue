@@ -140,9 +140,6 @@ function insertWorkspaceAnswer(target: string, value: string) {
   if (p.value.mode === 'written') setProse(value)
   else if (answer.value) setAnswer(insertResult(answer.value, target, value))
 }
-async function advanceWithWorkspace() {
-  await change(advance)
-}
 const invalidNumericGaps = ref<string[]>([])
 const localResponse = ref<HTMLElement>()
 const actionNotice = ref('')
@@ -540,7 +537,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </button>
                 <template v-else>
                   <button class="btn btn-primary" :disabled="saving" @click="change(relearnObjective)">{{ t('path.round.relearn') }}</button>
-                  <button class="btn btn-secondary" :disabled="saving" @click="advanceWithWorkspace">{{ t('path.round.retry') }}</button>
+                  <button class="btn btn-secondary" :disabled="saving" @click="change(advance)">{{ t('path.round.retry') }}</button>
                 </template>
               </div>
             </section>
@@ -589,7 +586,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </template>
                 <div class="path-actions">
                   <button v-if="pos.goal.opening && !revealed" class="btn btn-primary" @click="revealOpening">{{ t('path.showLesson') }}</button>
-                  <button class="btn" :class="pos.goal.opening && !revealed ? 'btn-quiet' : 'btn-primary'" :disabled="saving" @click="advanceWithWorkspace">
+                  <button class="btn" :class="pos.goal.opening && !revealed ? 'btn-quiet' : 'btn-primary'" :disabled="saving" @click="change(advance)">
                     {{ t('path.toPractice') }}
                   </button>
                 </div>
@@ -604,7 +601,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </section>
                 <div v-if="pos.activity.coding && p.outcome === 'open'" class="path-actions"><button class="btn btn-secondary btn-sm" :aria-pressed="!showUnderstanding" @click="showUnderstanding = false">{{ t('coding.self') }}</button><button class="btn btn-secondary btn-sm" :aria-pressed="showUnderstanding" @click="showUnderstanding = true">{{ t('coding.understanding') }}</button></div>
                 <CodingActivity v-if="pos.activity.coding" v-show="!showUnderstanding" :key="questionKey" ref="coding" :row="row" :objective="pos.goal" :activity="pos.activity" :scope="p.phase === 'practice' ? 'practice' : 'check'" :disabled="saving || p.outcome !== 'open'" :allow-restart="!saving" :assisted="p.help !== 'none'" @submit="submitCoding" @restart="change(retryCoding)" />
-                <div v-if="pos.activity.coding && p.outcome !== 'open'" class="path-actions"><button class="btn btn-primary" :disabled="saving" @click="advanceWithWorkspace">{{ t(p.outcome === 'next' ? afterPractice : 'path.retry') }}</button></div>
+                <div v-if="pos.activity.coding && p.outcome !== 'open'" class="path-actions"><button class="btn btn-primary" :disabled="saving" @click="change(advance)">{{ t(p.outcome === 'next' ? afterPractice : 'path.retry') }}</button></div>
                 <div v-if="!pos.activity.coding || showUnderstanding" v-show="!explanationOpen" ref="taskPanel" class="path-task-panel" @focusin="rememberAnswerFocus">
                   <p v-if="pos.goal.requiredEvidence === 'code'" role="status">{{ t('path.code.required') }}</p>
                   <p v-if="independent && p.outcome === 'open'">{{ t(round ? 'path.round.independent' : 'path.independent') }}</p>
@@ -691,7 +688,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                     <p v-if="practiceLast && pos.goal.selfCheckSize" class="path-round-brief">
                       {{ t('path.round.required', { total: pos.goal.selfCheckSize, required: selfCheckRequired(pos.goal.selfCheckSize) }) }}
                     </p>
-                    <button class="btn btn-primary" :disabled="saving" @click="advanceWithWorkspace">
+                    <button class="btn btn-primary" :disabled="saving" @click="change(advance)">
                       {{ t(round ? 'path.round.nextCheck' : p.outcome === 'next' ? afterPractice : 'path.retry') }}
                     </button>
                   </template>

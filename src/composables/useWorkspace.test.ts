@@ -18,9 +18,32 @@ it('keeps edits on save failure and retries without losing them', async () => {
   await state.flush()
   expect(state.error.value).toBe(true)
   expect(state.document.value.notes[0]?.value).toBe('Do not lose this')
-  await state.flush()
+  await state.retry()
   expect(state.error.value).toBe(false)
   expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [{ kind: 'text', value: 'Do not lose this' }] }))
+})
+it('blocks saving after a failed load and restores existing notes on retry', async () => {
+  const context = ref<WorkspaceContext>({ owner: 'load-failure-test', task: 'A', attempt: '0' })
+  const saved = { ...emptyWorkspace(context.value), notes: [{ kind: 'text' as const, value: 'Existing notes' }] }
+  load.mockRejectedValueOnce(new Error('temporary read error')).mockResolvedValueOnce(saved)
+  let state!: ReturnType<typeof useWorkspace>
+  wrapper = mount(defineComponent({ setup() { state = useWorkspace(context); return () => null } }))
+  await flushPromises()
+  expect(state.error.value).toBe(true)
+  expect(state.ready.value).toBe(false)
+  state.document.value.notes = [{ kind: 'text', value: 'Unloaded placeholder edit' }]
+  await state.flush()
+  expect(save).not.toHaveBeenCalled()
+  await state.retry()
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(state.ready.value).toBe(true)
+  expect(state.error.value).toBe(false)
+  expect(state.document.value.notes).toEqual(saved.notes)
+  state.document.value.notes.push({ kind: 'text', value: 'New note' })
+  await state.flush()
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [
+    { kind: 'text', value: 'Existing notes' }, { kind: 'text', value: 'New note' },
+  ] }))
 })
 it('does not apply a late load to the next question', async () => {
   let finish!: (value: unknown) => void

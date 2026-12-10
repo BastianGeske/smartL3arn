@@ -16,7 +16,7 @@ const props = withDefaults(defineProps<{
 }>(), { enabled: true, targets: () => [], locked: false, workingEnabled: false })
 const emit = defineEmits<{ insert: [target: string, value: string]; working: [steps: WorkingStep[]] }>()
 const { t, locale } = useI18n(), uid = useId()
-const { document: doc, ready, error, saving, flush } = useWorkspace(computed(() => props.context))
+const { document: doc, ready, error, saving, flush, retry } = useWorkspace(computed(() => props.context))
 function preference(key: string, fallback: string): string { try { return localStorage.getItem(key) ?? fallback } catch { return fallback } }
 const open = ref(preference('workspace.open', 'false') === 'true')
 const width = ref(Math.max(360, Math.min(640, Number(preference('workspace.width', '420')) || 420)))
@@ -106,15 +106,15 @@ async function evaluateWorking() {
   const referenceWorking = context.task.kind === 'calculation' ? workingText(context.task.solutionSteps ?? []) : ''
   if (working.length > AI_TEXT_LIMIT || referenceWorking.length > AI_TEXT_LIMIT || !context.answer.trim()) { feedbackError.value = true; return }
   checking.value = true
-  const attempt = JSON.stringify(props.context), submitted = JSON.stringify(snapshot.working)
-  const active = () => attempt === JSON.stringify(props.context) && submitted === JSON.stringify(doc.value.working)
+  const attempt = JSON.stringify(props.context), submitted = JSON.stringify(snapshot.working), answer = context.answer
+  const active = () => attempt === JSON.stringify(props.context) && submitted === JSON.stringify(doc.value.working) && answer === props.evaluation?.answer
   try {
     const bridge = getAiBridge(), status = await bridge?.getAiStatus()
     if (!active()) return
     if (!bridge || !status?.available || !status.configured) throw new Error('unavailable')
     const result = await bridge.evaluateAnswer({ deckName: context.title, question: context.question,
       referenceAnswer: taskReferenceAnswer({ front: context.question, back: '', task: context.task }),
-      userAnswer: context.answer, language: locale.value, evaluationScope: 'working', referenceWorking, userWorking: working })
+      userAnswer: answer, language: locale.value, evaluationScope: 'working', referenceWorking, userWorking: working })
     if (!active()) return
     if (!result.ok || !result.result) throw new Error('unavailable')
     doc.value.feedback = { source: 'openrouter', verdict: result.result.verdict, feedback: result.result.feedback, model: result.result.model }
@@ -144,7 +144,7 @@ const functions = ['sqrt(', 'sin(', 'cos(', 'tan(', 'ln(', 'log(', 'pi', 'e']
       <header class="workspace-heading"><strong>{{ t('workspace.title') }}</strong><button class="btn btn-quiet btn-sm" type="button" :aria-label="t('workspace.close')" @click="close"><AppIcon name="x" /></button></header>
       <p class="field-hint">{{ t('workspace.local') }}</p>
       <div class="workspace-tabs" role="group" :aria-label="t('workspace.title')"><button v-for="name in (['notes', 'drawing', 'calculator'] as const)" :key="name" class="segment-button" type="button" :aria-pressed="tab === name" @click="tab = name">{{ t(`workspace.${name}`) }}</button></div>
-      <p v-if="error" class="form-error" role="alert">{{ t('workspace.saveError') }} <button class="btn btn-secondary btn-sm" type="button" @click="flush">{{ t('workspace.retry') }}</button></p>
+      <p v-if="error" class="form-error" role="alert">{{ t('workspace.saveError') }} <button class="btn btn-secondary btn-sm" type="button" @click="retry">{{ t('workspace.retry') }}</button></p>
       <p v-else class="field-hint" role="status">{{ t(!ready ? 'workspace.loading' : saving ? 'workspace.saving' : 'workspace.saved') }}</p>
       <template v-if="ready">
         <section v-show="tab === 'notes'" :aria-label="t('workspace.notes')">

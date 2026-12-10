@@ -52,6 +52,37 @@ it('ignores delayed feedback after moving to another question', async () => {
   await pending
   expect(wrapper!.text()).not.toContain('STALE FEEDBACK')
 })
+it.each(['success', 'failure'])('ignores delayed AI %s after the answer changes', async outcome => {
+  await saveWorkspace({ ...emptyWorkspace(context), working: [{ kind: 'text', value: '2+2=4' }] })
+  let finish!: (value: unknown) => void
+  evaluate.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  const evaluation = { title: 'Math', question: '2+2?', task: { kind: 'calculation' as const, answer: { kind: 'number' as const, value: '4' } }, answer: '4' }
+  await view({ workingEnabled: true, evaluation })
+  const pending = wrapper!.vm.evaluateWorking()
+  await vi.waitFor(() => expect(evaluate).toHaveBeenCalled())
+  await wrapper!.setProps({ evaluation: { ...evaluation, answer: '5' } })
+  finish(outcome === 'success' ? { ok: true, result: { verdict: 'correct', feedback: 'STALE FEEDBACK' } } : { ok: false })
+  await pending
+  expect(wrapper!.text()).not.toContain('STALE FEEDBACK')
+  expect(wrapper!.text()).not.toContain(t('workspace.notEvaluated'))
+  expect((await loadWorkspace(context)).feedback).toBeUndefined()
+  expect(button(t('workspace.checkWorking')).attributes('disabled')).toBeUndefined()
+})
+it('retries loading before enabling the notes editor', async () => {
+  const notes = [{ kind: 'text' as const, value: 'Existing notes' }]
+  await saveWorkspace({ ...emptyWorkspace(context), notes })
+  const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => { throw new Error('temporary read error') })
+  try {
+    wrapper = mount(StudyWorkspace, { props: { context }, global: { stubs: { WorkingSteps: true, WorkspaceDrawing: true, AppIcon: true } } })
+    await vi.waitFor(() => expect(wrapper!.find('[role="alert"]').exists()).toBe(true))
+    expect(wrapper.findComponent({ name: 'WorkingSteps' }).exists()).toBe(false)
+    await button(t('workspace.retry')).trigger('click')
+    await vi.waitFor(() => expect(wrapper!.findComponent({ name: 'WorkingSteps' }).exists()).toBe(true))
+    expect(wrapper.findComponent({ name: 'WorkingSteps' }).props('modelValue')).toEqual(notes)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect((await loadWorkspace(context)).notes).toEqual(notes)
+  } finally { open.mockRestore() }
+})
 it('stores rapid edits under the original question before loading the next', async () => {
   await view()
   const notes = wrapper!.findComponent({ name: 'WorkingSteps' })

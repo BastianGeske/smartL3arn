@@ -32,7 +32,7 @@ export function useWorkspace(context: Readonly<Ref<WorkspaceContext>>) {
     dirty = true
     clearTimeout(timer); timer = setTimeout(() => { void flush() }, 250)
   }, { deep: true, flush: 'sync' })
-  watch(() => JSON.stringify(context.value), async () => {
+  async function load() {
     const previous = flush(), serial = ++generation, current = { ...context.value }
     ready.value = false; error.value = false; dirty = false
     document.value = emptyWorkspace(current)
@@ -40,12 +40,14 @@ export function useWorkspace(context: Readonly<Ref<WorkspaceContext>>) {
     try {
       const cached = unsaved.get(workspaceKey(current))
       const saved = cached?.context.attempt === current.attempt ? cached : await loadWorkspace(current)
-      if (serial === generation) document.value = saved
+      if (serial === generation) { document.value = saved; ready.value = true }
     } catch { if (serial === generation) error.value = true }
-    if (serial === generation) { ready.value = true; saving.value = false }
-  }, { immediate: true, flush: 'sync' })
+    if (serial === generation) saving.value = false
+  }
+  function retry(): Promise<void> { return ready.value ? flush() : load() }
+  watch(() => JSON.stringify(context.value), load, { immediate: true, flush: 'sync' })
   const hide = () => { void flush() }
   onMounted(() => { window.addEventListener('pagehide', hide); window.addEventListener('visibilitychange', hide) })
   onBeforeUnmount(() => { void flush(); generation++; window.removeEventListener('pagehide', hide); window.removeEventListener('visibilitychange', hide) })
-  return { document, ready, error, saving, flush }
+  return { document, ready, error, saving, flush, retry }
 }
