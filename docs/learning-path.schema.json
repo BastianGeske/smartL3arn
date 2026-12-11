@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "smartL3arn learning path v1",
+  "title": "smartL3arn learning path v1/v2",
   "oneOf": [
     {
       "$ref": "#/definitions/content"
@@ -26,7 +26,10 @@
           "const": "smartL3arn.learningPath"
         },
         "schemaVersion": {
-          "const": 1
+          "enum": [
+            1,
+            2
+          ]
         },
         "id": {
           "type": "string",
@@ -114,7 +117,68 @@
             }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "schemaVersion": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "chapters": {
+                "items": {
+                  "properties": {
+                    "objectives": {
+                      "items": {
+                        "properties": {
+                          "practice": {
+                            "not": {
+                              "required": [
+                                "coding"
+                              ]
+                            }
+                          },
+                          "practiceExtras": {
+                            "items": {
+                              "not": {
+                                "required": [
+                                  "coding"
+                                ]
+                              }
+                            }
+                          },
+                          "checks": {
+                            "items": {
+                              "not": {
+                                "required": [
+                                  "coding"
+                                ]
+                              }
+                            }
+                          },
+                          "reviewChecks": {
+                            "items": {
+                              "not": {
+                                "required": [
+                                  "coding"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "objective": {
       "type": "object",
@@ -218,22 +282,31 @@
             "properties": {
               "checks": {
                 "items": {
-                  "required": [
-                    "written"
-                  ],
-                  "properties": {
-                    "written": {
+                  "anyOf": [
+                    {
                       "required": [
-                        "language",
-                        "input"
+                        "written"
                       ],
                       "properties": {
-                        "input": {
-                          "const": "code"
+                        "written": {
+                          "required": [
+                            "language",
+                            "input"
+                          ],
+                          "properties": {
+                            "input": {
+                              "const": "code"
+                            }
+                          }
                         }
                       }
+                    },
+                    {
+                      "required": [
+                        "coding"
+                      ]
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -333,8 +406,21 @@
               "minLength": 1,
               "maxLength": 80,
               "pattern": "\\S"
+            },
+            "coding": {
+              "$ref": "#/definitions/coding"
             }
-          }
+          },
+          "allOf": [
+            {
+              "not": {
+                "required": [
+                  "coding",
+                  "written"
+                ]
+              }
+            }
+          ]
         },
         "practiceExtras": {
           "type": "array",
@@ -417,8 +503,21 @@
                 "minLength": 1,
                 "maxLength": 80,
                 "pattern": "\\S"
+              },
+              "coding": {
+                "$ref": "#/definitions/coding"
               }
-            }
+            },
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "coding",
+                    "written"
+                  ]
+                }
+              }
+            ]
           }
         },
         "opening": {
@@ -530,6 +629,9 @@
                       "minLength": 1,
                       "maxLength": 2048,
                       "pattern": "\\S"
+                    },
+                    "reduced": {
+                      "type": "boolean"
                     }
                   }
                 },
@@ -611,6 +713,131 @@
               "minLength": 1,
               "maxLength": 4000,
               "pattern": "\\S"
+            },
+            "generation": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "parameters",
+                "answer"
+              ],
+              "properties": {
+                "parameters": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 10,
+                  "propertyNames": {
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*$",
+                    "not": {
+                      "enum": [
+                        "pi",
+                        "e",
+                        "sqrt",
+                        "sin",
+                        "cos",
+                        "tan",
+                        "ln",
+                        "log",
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "min",
+                      "max"
+                    ],
+                    "properties": {
+                      "min": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      },
+                      "max": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      }
+                    }
+                  }
+                },
+                "answer": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "expression"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "number"
+                        },
+                        "expression": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "pattern": "\\S"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "numerator",
+                        "denominator"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "fraction"
+                        },
+                        "numerator": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "pattern": "\\S"
+                        },
+                        "denominator": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "pattern": "\\S"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "expressions"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "quantity"
+                        },
+                        "expressions": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "pattern": "\\S"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             }
           }
         },
@@ -794,6 +1021,12 @@
                       "maxLength": 4000,
                       "pattern": "\\S"
                     }
+                  },
+                  "tolerance": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S"
                   }
                 }
               }
@@ -1041,6 +1274,169 @@
             "minLength": 1,
             "maxLength": 1000,
             "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "coding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "files",
+        "tests"
+      ],
+      "properties": {
+        "language": {
+          "enum": [
+            "c",
+            "cpp",
+            "javascript",
+            "typescript",
+            "html",
+            "css",
+            "java"
+          ]
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 3,
+          "propertyNames": {
+            "enum": [
+              "main.c",
+              "main.cpp",
+              "main.js",
+              "main.ts",
+              "index.html",
+              "style.css",
+              "Main.java"
+            ]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 20000
+          }
+        },
+        "tests": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "kind",
+                  "stdout"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,80}$"
+                  },
+                  "kind": {
+                    "const": "console"
+                  },
+                  "stdin": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "stdout": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "exitCode": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "trimEnd": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "kind",
+                  "selector"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,80}$"
+                  },
+                  "kind": {
+                    "enum": [
+                      "exists",
+                      "text",
+                      "attribute",
+                      "style"
+                    ]
+                  },
+                  "selector": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "expected": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "property": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z-]+$",
+                    "maxLength": 100
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "text",
+                            "attribute",
+                            "style"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "expected"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "attribute",
+                            "style"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "property"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
           }
         }
       }

@@ -14,6 +14,7 @@ async function fixture(context, { config = { OPENROUTER_MODEL: 'test/model' }, e
   const { DECK_COVERS } = await import('../shared/deck-covers.mjs')
   const files = ['main.js', 'preload.js', 'electron/security.cjs', 'electron/openrouter.cjs',
     'electron/credentials.cjs', 'electron/usage.cjs', 'electron/diagnostics.cjs',
+    'electron/atomic-file.cjs', 'electron/ai-limits.cjs', 'shared/math-notation.mjs',
     'shared/data-validation.mjs', 'shared/deck-covers.mjs', 'web-dist/index.html', 'build/icon.png',
     ...DECK_COVERS.slice(missingCover ? 1 : 0).map(cover => `web-dist/design/deck-${cover.id}.png`)]
   if (env) files.push('.env.local')
@@ -41,4 +42,18 @@ test('rejects hidden environment files in a real app archive', async context => 
 test('rejects an incomplete set of cover images', async context => {
   const resources = await fixture(context, { missingCover: true })
   await assert.rejects(checkArtifact(resources), /cover assets are incomplete/)
+})
+
+for (const extension of ['ipa', 'aab', 'apk']) test(`checks credentials inside ${extension} archives`, async context => {
+  const { execFileSync } = require('node:child_process')
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'smartl3arn-mobile-artifact-'))
+  context.after(() => fs.rm(root, { recursive: true, force: true }))
+  const name = 'openrouter-private-build.json'
+  await fs.writeFile(path.join(root, name), JSON.stringify({ OPENROUTER_API_KEY: 'PRIVATE_SENTINEL' }))
+  const archive = path.join(root, `app.${extension}`)
+  execFileSync('zip', ['-q', archive, name], { cwd: root })
+  await assert.rejects(checkArtifact(archive), error => /Embedded credential/.test(error.message) && !error.message.includes('PRIVATE_SENTINEL'))
+  await fs.writeFile(path.join(root, name), JSON.stringify({ OPENROUTER_MODEL: 'test' }))
+  execFileSync('zip', ['-q', archive, name], { cwd: root })
+  assert.equal((await checkArtifact(archive)).embeddedKey, false)
 })

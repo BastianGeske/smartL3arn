@@ -235,7 +235,7 @@ async function exportAll(): Promise<void> {
             </div>
             <div class="deck-row-status">
               <span v-if="cooldowns.has(deck.id)" class="deck-status-label is-cooldown">
-                {{ t('study.availableAfter', { time: new Date(cooldowns.get(deck.id)!).toLocaleString() }) }}
+                {{ t('study.availableAfter', { time: new Date(cooldowns.get(deck.id)!).toLocaleString(locale) }) }}
               </span>
               <template v-else-if="deckDue(deck) > 0">
                 <span class="deck-due is-due">{{ t('library.dueCount', { count: deckDue(deck) }) }}</span>

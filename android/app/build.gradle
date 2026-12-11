@@ -18,7 +18,7 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
@@ -48,7 +48,7 @@ def privateAiAssets = layout.buildDirectory.dir('generated/privateAiAssets')
 android.sourceSets.main.assets.srcDir(privateAiAssets)
 tasks.register('preparePrivateAi', Exec) {
     workingDir rootProject.projectDir.parentFile
-    commandLine 'node', 'scripts/embed-android-openrouter-config.cjs', privateAiAssets.get().asFile.absolutePath
+    commandLine (System.getenv('NODE_BINARY') ?: 'node'), 'scripts/embed-android-openrouter-config.cjs', privateAiAssets.get().asFile.absolutePath
     outputs.upToDateWhen { false }
 }
 tasks.named('preBuild').configure { dependsOn 'preparePrivateAi' }

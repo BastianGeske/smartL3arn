@@ -211,7 +211,7 @@ const sortFields: [SortColumn, TranslationKey][] = [
             {{ t('browse.inDeck', { count: deck.cards.length }) }}
           </p>
           <p v-if="nextPracticeAt !== undefined" class="page-subtitle">
-            {{ t('study.availableAfter', { time: new Date(nextPracticeAt).toLocaleString() }) }}
+            {{ t('study.availableAfter', { time: new Date(nextPracticeAt).toLocaleString(locale) }) }}
           </p>
         </div>
         <div class="page-heading-actions">

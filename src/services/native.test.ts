@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 test('a completed native export reports completion', async () => {
   await expect(saveExport('backup.json', '{}', 'application/json')).resolves.toBe('exported')
-  expect(native.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'backup.json', data: '{}' }))
+  expect(native.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'exports/backup.json', data: '{}' }))
 })
 test('cancelling the native share sheet is distinct from an export failure', async () => {
   native.share.mockRejectedValue(new Error('User cancelled sharing'))

@@ -101,12 +101,14 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
          kSecAttrAccount as String: "api-key"]
     }
 
+    private var keyReadStatus: OSStatus = errSecSuccess
     private func readStoredKey() -> String? {
         var query = keyQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+        keyReadStatus = SecItemCopyMatching(query as CFDictionary, &item)
+        guard keyReadStatus == errSecSuccess,
               let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
@@ -136,7 +138,7 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
             if record["key"] != key && !writeCredential(source: "build", key: key) { return nil }
             return key.isEmpty ? nil : key
         }
-        guard let key = bundledKey, writeCredential(source: "build", key: key) else { return nil }
+        guard keyReadStatus == errSecItemNotFound, let key = bundledKey, writeCredential(source: "build", key: key) else { return nil }
         return key
     }
 
@@ -239,6 +241,15 @@ class NativeAiPlugin: CAPPlugin, CAPBridgedPlugin {
             requestLock.unlock()
             completion(nil, "rate-limit")
             return
+        }
+        if body != nil {
+            let defaults = UserDefaults.standard, now = Date().timeIntervalSince1970
+            let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"; formatter.locale = Locale(identifier: "en_US_POSIX")
+            let day = formatter.string(from: Date())
+            var recent = (defaults.array(forKey: "ai.limits.recent") as? [Double] ?? []).filter { $0 > now - 60 }
+            let count = defaults.string(forKey: "ai.limits.day") == day ? defaults.integer(forKey: "ai.limits.count") : 0
+            guard recent.count < 10 && count < 100 else { requestLock.unlock(); completion(nil, "rate-limit"); return }
+            recent.append(now); defaults.set(recent, forKey: "ai.limits.recent"); defaults.set(day, forKey: "ai.limits.day"); defaults.set(count + 1, forKey: "ai.limits.count")
         }
         activeRequests += 1
         requestLock.unlock()

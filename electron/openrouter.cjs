@@ -256,6 +256,7 @@ function createOpenRouterClient({
 
 function createCredentialStore({ safeStorage, fs, filePath }) {
   async function encryptionAvailable() {
+    if (typeof safeStorage.getSelectedStorageBackend === 'function' && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())) return false
     if (typeof safeStorage.isAsyncEncryptionAvailable === 'function') {
       return safeStorage.isAsyncEncryptionAvailable()
     }
@@ -265,6 +266,7 @@ function createCredentialStore({ safeStorage, fs, filePath }) {
   async function read() {
     try {
       const encoded = await fs.promises.readFile(filePath, 'utf8')
+      if (!(await encryptionAvailable())) throw new OpenRouterError('secure-storage-unavailable', 'Secure credential storage is unavailable.')
       const encrypted = Buffer.from(encoded, 'base64')
       if (typeof safeStorage.decryptStringAsync === 'function') {
         const decrypted = await safeStorage.decryptStringAsync(encrypted)
@@ -285,10 +287,7 @@ function createCredentialStore({ safeStorage, fs, filePath }) {
     const encrypted = typeof safeStorage.encryptStringAsync === 'function'
       ? await safeStorage.encryptStringAsync(apiKey)
       : safeStorage.encryptString(apiKey)
-    const temporary = `${filePath}.tmp`
-    await fs.promises.mkdir(require('path').dirname(filePath), { recursive: true })
-    await fs.promises.writeFile(temporary, encrypted.toString('base64'), { mode: 0o600 })
-    await fs.promises.rename(temporary, filePath)
+    await require('./atomic-file.cjs').atomicWrite(filePath, encrypted.toString('base64'))
   }
 
   async function remove() {

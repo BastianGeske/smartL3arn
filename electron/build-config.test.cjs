@@ -9,9 +9,10 @@ const embedOpenRouterConfig = require('../scripts/embed-openrouter-config.cjs')
 const { createCredentialResolver } = require('./credentials.cjs')
 
 function setup(context, content, env = {}) {
+  env = { SMARTL3ARN_EMBED_OPENROUTER_KEY: '1', ...env }
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'smartl3arn-build-config-test-'))
   context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-  for (const name of ['OPENROUTER_API_KEY', 'OPENROUTER_MODEL']) {
+  for (const name of ['OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'SMARTL3ARN_EMBED_OPENROUTER_KEY']) {
     const previous = process.env[name]
     context.after(() => {
       if (previous === undefined) delete process.env[name]
@@ -84,4 +85,12 @@ test('each build replaces the previous packaged key and model', async (context) 
   assert.deepEqual(JSON.parse(fs.readFileSync(buildConfigPath, 'utf8')), {
     OPENROUTER_MODEL: 'new/model', OPENROUTER_API_KEY: 'new-key', privateBuild: 1,
   })
+})
+
+test('default build removes stale credentials even with a key in .env', async context => {
+  const { buildConfigPath, packContext } = setup(context, 'OPENROUTER_API_KEY=sentinel', { SMARTL3ARN_EMBED_OPENROUTER_KEY: undefined })
+  await embedOpenRouterConfig(packContext)
+  fs.writeFileSync(buildConfigPath, JSON.stringify({ privateBuild: 1, OPENROUTER_API_KEY: 'stale' }))
+  await embedOpenRouterConfig(packContext)
+  assert.deepEqual(JSON.parse(fs.readFileSync(buildConfigPath)), { OPENROUTER_MODEL: 'openrouter/free' })
 })

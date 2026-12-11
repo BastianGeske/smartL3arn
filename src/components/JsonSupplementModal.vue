@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { SupplementError, type SupplementPlan } from '../domain/jsonSupplement'
 import { useDialogKeyboard } from '../composables/useDialogKeyboard'
@@ -14,15 +14,14 @@ const library = useLibraryStore(), ui = useUiStore()
 const saving = ref(false), error = ref(''), page = ref(0)
 const closeButton = ref<HTMLButtonElement>()
 const editor = computed(() => props.preview)
-useDialogKeyboard(editor)
+const dialogRoot = ref<HTMLElement>()
+useDialogKeyboard(editor, dialogRoot)
 const pages = computed(() => Math.max(1, Math.ceil((props.preview?.plan.changes.length || 0) / 20)))
 const visible = computed(() => props.preview?.plan.changes.slice(page.value * 20, (page.value + 1) * 20) || [])
 watch(editor, async value => {
-  document.body.classList.toggle('modal-open', Boolean(value))
   error.value = ''; page.value = 0
   if (value) { await nextTick(); closeButton.value?.focus() }
 })
-onBeforeUnmount(() => document.body.classList.remove('modal-open'))
 function close() { if (!saving.value) emit('close') }
 async function apply() {
   const preview = props.preview
@@ -39,7 +38,7 @@ async function apply() {
 
 <template>
   <div v-if="preview" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="supplement-title" @click.self="close" @keydown.esc="close">
-    <div class="modal deck-editor-modal json-supplement-modal" :aria-busy="saving">
+    <div ref="dialogRoot" class="modal deck-editor-modal json-supplement-modal" :aria-busy="saving">
       <div class="modal-header">
         <h2 id="supplement-title">{{ t('supplement.title') }}</h2>
         <button ref="closeButton" class="btn-icon" type="button" :disabled="saving" :aria-label="t('common.cancel')" @click="close"><AppIcon name="x" /></button>

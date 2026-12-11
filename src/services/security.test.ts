@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { importJsonFile, importTextFile } from './importer'
 import { csvEscape } from '../domain/importExport'
 import { cardStatsFor } from '../domain/cardStats'
-import { normalizeAppData, MAX_FILE_BYTES } from '../../shared/data-validation.mjs'
+import { normalizeAppData, MAX_SNAPSHOT_BYTES } from '../../shared/data-validation.mjs'
 import { useLibraryStore } from '../stores/library'
 import { useStudyStore } from '../stores/study'
 
@@ -40,7 +40,7 @@ test('backup schema drops unknown properties and repairs duplicate IDs', async (
 })
 test('oversized files are rejected before reading at both import entry points', async () => {
   let read = false
-  const oversized = { size: MAX_FILE_BYTES + 1, text: async () => { read = true; return '' } } as File
+  const oversized = { size: MAX_SNAPSHOT_BYTES + 1, text: async () => { read = true; return '' } } as File
   await expect(importJsonFile(oversized)).rejects.toThrow()
   await expect(importTextFile(oversized)).rejects.toThrow()
   expect(read).toBe(false)

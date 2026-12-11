@@ -189,19 +189,19 @@ For a desktop package, use its normal `build` command directly; running `release
 
 The web bundle goes to `web-dist/`; packaged desktop releases go to `release/`. Build/signing prerequisites depend on the target platform. The desktop/browser artwork is `build/icon.png`; electron-builder converts it to platform icon formats. See [Prism UI and app icons](#prism-ui-and-app-icons) for native icon generation.
 
-All builds are private local builds. Desktop packages include only `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and a private-build marker from `.env` (build-process environment variables take precedence). Packaging explicitly uses `--publish never`. Nothing is uploaded, published or pushed to GitHub. Private installers contain an extractable bootstrap key and must stay local. The generated native resources, `.env` and build outputs are ignored by Git.
+Builds exclude API keys by default. Enter a personal key in the app (Bring your own Key). For strictly local private builds only, set `SMARTL3ARN_EMBED_OPENROUTER_KEY=1` in the **build process environment** to embed the key from the environment or `.env`. This flag is deliberately not read from `.env`. The same opt-in applies to Electron, the iOS Xcode phase and Android's Gradle task. Embedded keys are extractable; never distribute these private builds. A build without opt-in removes stale key resources. Packaging uses `--publish never`.
 
-The old `release/1.0.3` app was moved to `.artifact-quarantine/legacy-release-1.0.3`, excluded from Git and protected with owner-only directory access. Its plaintext key has been removed from the configuration, and the old DMG containing that key has been deleted. The old app must not be reused as a current package. Local removal does not revoke a key: the account owner must revoke it in OpenRouter if still active. Updated private test packages are under `out/platform-fixes-2026-10-06/`.
+Security incident: keys included in earlier builds must be treated as compromised. The account owner must revoke/rotate the affected OpenRouter key, set a spending limit and replace any distributed builds. Deleting local output does not revoke a key. The local `release/` directory was deleted during the 2026-12-11 remediation; other previously copied artifacts also require cleanup.
 
-Check an unpacked desktop package without printing credentials:
+Check unpacked desktop packages or mobile archives without printing credentials:
 
 ```sh
-npm run check:artifacts -- /path/to/smartL3arn.app/Contents/Resources /path/to/win-unpacked/resources
+npm run check:artifacts -- /path/to/smartL3arn.app/Contents/Resources /path/to/app.ipa /path/to/app.aab /path/to/app.apk
 ```
 
-The check accepts marked private build configuration, rejects unexpected fields and environment files, and verifies runtime modules and all 13 deck covers without printing key values.
+The check rejects embedded credentials (including marked private builds) and environment files. Desktop checks also verify runtime modules and all 13 deck covers. Mobile archive checks inspect the native OpenRouter JSON resources and require the system `unzip` command; they do not audit arbitrary binary content or signing.
 
-Private iOS Debug and Release builds include the key and model through the existing Xcode build phase. Android generates the same private asset during Gradle `preBuild`, outside Capacitor's public WebView directory. Native apps persist credentials with Electron safeStorage, iOS Keychain or Android Keystore/AES-GCM. A UI key always wins. Updates refresh build-managed keys only; legacy saved keys remain user-managed. Removing a key disables AI across restarts and updates. Use **Use build key again** to restore the latest build configuration. Renderer requests cannot read desktop files outside `web-dist`.
+Native apps persist credentials through Electron safeStorage, iOS Keychain or Android Keystore/AES-GCM. Linux `basic_text` does not provide encrypted credential storage; the current availability indicator does not distinguish it. A UI key takes precedence over build configuration. Removing a key disables AI across restarts and updates.
 
 To build only the Apple Silicon DMG:
 
@@ -312,7 +312,7 @@ In AI mode, calculation results that match the stored solution are confirmed loc
 1. Sign in to [OpenRouter](https://openrouter.ai/) and create a personal inference API key on the [API keys page](https://openrouter.ai/settings/keys). Use a regular API key, not a [management key](https://openrouter.ai/docs/guides/overview/auth/management-api-keys), which cannot call completion endpoints.
 2. Start the desktop app with `npm start`, or open the installed macOS, Windows, iOS or Android app. `npm run dev` opens the browser version, where AI configuration is unavailable.
 3. Open **Smart Study → Answer evaluation** (German: **Smart Study → Antwortbewertung**). Paste the key into **OpenRouter API key** and click **Validate and save** (**Prüfen und speichern**).
-4. Confirm **Configured** (**Eingerichtet**) and the configured model, then select **OpenRouter AI** (**OpenRouter-KI**). Private iOS Debug builds use the bundled key automatically. A manually saved iOS Keychain key overrides the bundled key; UI keys override private build keys on every installed platform.
+4. Confirm **Configured** (**Eingerichtet**) and the configured model, then select **OpenRouter AI** (**OpenRouter-KI**). Native builds use a bundled key only when built with the explicit embedding opt-in. A manually saved iOS Keychain key overrides the bundled key; UI keys override private build keys on every installed platform.
    Use **Test connection** (**Verbindung testen**) to check API reachability and validate the active key without re-entering it. The result shows the response time or a specific error. This uses `GET /api/v1/key`, sends no learning content, and does not generate an AI evaluation or add a usage entry. It does not test model availability or sufficient credits for inference.
 5. Select a deck, enable **Typed recall** (**Antwort eintippen**), and start a session. Type a non-empty answer and choose **Check answer** (or press Enter for a single-line field, Ctrl/Cmd+Enter for a multiline or formula field). AI feedback shows **OpenRouter** and, when supplied, the actual model ID. Errors keep your answer for retry and never silently grade it locally.
 6. In Settings, open [API Usage](#api-usage-overview) and click **Refresh** to inspect the recorded request, tokens, and reported cost. A successful key validation alone does not prove the chosen model can produce the required response format; the first answer check verifies that.
@@ -346,9 +346,9 @@ Keys are resolved in this order; empty or whitespace-only values fall through:
 | 2 | `OPENROUTER_API_KEY` in the applicable local `.env` file |
 | 3 | Encrypted key saved in Smart Study |
 
-The UI groups the first two sources as an **environment key** and otherwise uses the encrypted settings key. Saving an in-app key stores an encrypted fallback when a local environment key is active. Desktop builds ignore all legacy bundled keys; the bundled source is used only for private iOS Debug builds.
+The UI groups the first two sources as an **environment key** and otherwise uses the encrypted settings key. Saving an in-app key stores an encrypted fallback when a local environment key is active. Explicitly opted-in private builds can also supply a bundled key on desktop and mobile.
 
-An `.env` file stores its key as plain text; the in-app method uses encrypted storage. Repository `.env` files are ignored by Git and the files themselves are excluded from packages, and desktop packaging copies only the model into an app resource. Private iOS Debug builds still embed their development key and must not be distributed. Credentials are resolved in Electron's main process: never give them a `VITE_` prefix, which would expose them to the web build.
+An `.env` file stores its key as plain text; the in-app method uses encrypted storage. Repository `.env` files are ignored by Git and the files themselves are excluded from packages, and desktop packaging copies only the model into an app resource. Explicitly opted-in private builds embed a key and must not be distributed. Credentials are resolved in Electron's main process: never give them a `VITE_` prefix, which would expose them to the web build.
 
 #### Choose a model
 
@@ -472,7 +472,7 @@ For AI-generated updates, use the standalone **[German update prompt template](d
 ### AI prompt for high-quality flashcards
 
 The complete, copyable **[German flashcard prompt template](docs/flashcard-prompt.md)**
-was checked against the current task schema and importer on **30 November 2026**.
+was checked against the current task schema and importer on **11 December 2026**.
 Replace its placeholders with your material, learning goal, card count, and local
 or AI evaluation preference. Save the generated JSON as a UTF-8 `.json` file and
 use **Import JSON** on Home.
@@ -582,7 +582,7 @@ Standard Study shortcuts apply when focus is outside buttons, inputs, textareas,
 |---|---|
 | Electron, macOS | `~/Library/Application Support/smartl3arn/ankiweb_data.json` |
 | Electron, Windows | `%APPDATA%/smartl3arn/ankiweb_data.json` |
-| Electron, Linux | `~/.config/smartl3arn/ankiweb_data.json` |
+| Electron, Linux (not release-tested) | `~/.config/smartl3arn/ankiweb_data.json` |
 | Browser only | IndexedDB database `smartL3arn` |
 | iOS / Android (Capacitor) | WebView IndexedDB database `smartL3arn` |
 
@@ -605,7 +605,7 @@ Electron also keeps these files in its user-data directory:
 | `openrouter-key.bin` | Encrypted key saved in the app | No |
 | `api-usage.jsonl` | Local AI usage metadata | No |
 | `openrouter-debug.jsonl`, `openrouter-debug.jsonl.1` | Rotating connection diagnostics; export separately from API Usage | No |
-| `.env` | Optional key/model configuration for a packaged app | No |
+| `.env` | Local development/runtime key and model; build key requires explicit opt-in | No |
 
 Source/development `.env` configuration is read from the repository root. Decks are local to each app/browser installation; there is no automatic synchronization between Electron, browser, and mobile storage. Use **Export All** and **Import JSON** to transfer decks and learning data. Import into an empty library to retain the original deck IDs, or into a populated library to add copies.
 
@@ -664,11 +664,13 @@ The last 90 sessions per deck are retained for the streak indicator. The last 3 
 ├── main.js                 # Electron main process and async data IPC
 ├── preload.js              # safe contextBridge for renderer persistence
 ├── electron/               # OpenRouter client, credential resolution, usage journal, tests
+├── docs/                   # German task formats, prompts, examples and review reports
+├── shared/                 # cross-platform validation, generation, paths, coding and rubrics
 ├── index.html              # Vite entry page
 ├── style.css               # shared design system and responsive styles
 ├── src/
 │   ├── components/         # reusable Vue UI components and dialogs
-│   ├── views/              # route-level Library, Browse, Study, and Smart Study screens
+│   ├── views/              # route-level library, learning paths, study, preferences and usage screens
 │   ├── stores/             # Pinia stores for data, settings, UI, and study sessions
 │   ├── domain/             # shared FSRS, queues, dates, answer comparison, parsing, and types
 │   ├── services/           # storage adapters, native APIs, and import handling
@@ -839,3 +841,19 @@ User-entered deck names, cards and answers are preserved. Newly requested OpenRo
 feedback is requested in the selected UI language; already returned provider
 feedback is not automatically translated. Preferences also contains the existing
 light/dark appearance selection.
+
+### Snapshot recovery
+
+Deck, supplement and text imports remain limited to 10 MiB; full-library backup import/export supports 100 MiB. Persisted library snapshots have a separate 100 MiB limit. On load, independent valid cards, decks and learning paths can be recovered when another record is invalid. The original snapshot is backed up before recovered data can be saved: Electron uses a sibling `*.recovery-<UUID>.json` file; browser/mobile uses a `recovery-<revision>` or `recovery-legacy` record in the IndexedDB `library` store. A notification reports skipped records. Invalid JSON, invalid root data and wholly invalid deck collections still block saving to preserve the original.
+
+### Release checks and remaining external steps
+
+Run `npm run release:check -- <artifact paths>` after `npm run build:web`; it checks versions without changing them, pinned runtimes, production policy and supplied desktop/mobile artifacts. `release:ios` and `release:android` sync Capacitor before opening the native project. Use `NODE_BINARY` for a non-default Node executable in Android builds.
+
+Signing and notarization are intentionally outside this work. Electron fuses are prepared in `scripts/prepare-electron-fuses.cjs` and **not activated by packaging**. To verify the preparation, run `node scripts/prepare-electron-fuses.cjs /path/to/disposable/unsigned/app` on a copy, inspect the printed fuse wire, then run the Electron smoke/coding checks against that copy before attaching this hook to production builds. Existing ASAR integrity metadata is required. No new packages were added.
+
+AI evaluation requests are limited locally to 10/minute and 100/local day on desktop and native mobile. Failed submitted requests count; key connection tests do not. This is not a monetary cap. Consent and provider-routing policies were not changed. The account owner must still rotate leaked keys, set account limits and replace distributed builds.
+
+Runtime downloads are pinned in `scripts/coding-downloads.sha256.json`; prepared outputs are pinned separately. Existing raw cache files are rechecked. To upgrade a runtime, independently fetch and inspect its upstream source, review the new input hashes, regenerate outputs and review their hashes before updating the output pin file. Do not copy hashes from a failing local cache. The LLVM source revision is fixed to commit `4e04be62628cf3cc22529c53d6ba58ad14639569`.
+
+README is English; detailed documentation under `docs/` is primarily German. Use `npm run test:design` for the existing visual checks; contrast/device checks still require separate review. See [review remediation](docs/review-remediation-2026-12-11.md) for per-finding status and native validation limits.

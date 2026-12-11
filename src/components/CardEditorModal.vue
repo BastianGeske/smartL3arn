@@ -61,7 +61,8 @@ watch(() => task.value.kind === 'ordering' ? task.value.items.map(item => item.i
 function changeTask(event: Event) { task.value = newTask((event.target as HTMLSelectElement).value as TaskKind) }
 
 const editor = computed(() => ui.cardEditor)
-useDialogKeyboard(editor)
+const dialogRoot = ref<HTMLElement>()
+useDialogKeyboard(editor, dialogRoot)
 const existingCard = computed(() => {
   const value = editor.value
   if (!value?.cardId) return undefined
@@ -69,7 +70,6 @@ const existingCard = computed(() => {
 })
 
 watch(editor, async (value) => {
-  document.body.classList.toggle('modal-open', Boolean(value))
   if (!value) return
   splitSource.value = null
   splitError.value = false
@@ -168,7 +168,7 @@ async function save(): Promise<void> {
     @click.self="close"
     @keydown.esc="close"
   >
-    <div class="modal card-editor-modal" tabindex="-1" :aria-busy="saving">
+    <div ref="dialogRoot" class="modal card-editor-modal" tabindex="-1" :aria-busy="saving">
       <div class="modal-header">
         <h2 id="card-modal-title">{{ splitSource ? t('split.title') : existingCard ? t('card.edit') : t('card.add') }}</h2>
         <button class="btn-icon" type="button" :disabled="saving" :aria-label="t('card.closeEditor')" @click="close">

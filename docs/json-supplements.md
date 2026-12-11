@@ -21,7 +21,8 @@ Backups mit `decks` werden weiterhin über die Bibliothek importiert.
     },
     {
       "front": "Wie heißt die Hauptstadt Frankreichs?",
-      "back": "Paris"
+      "back": "Paris",
+      "task": { "kind": "short_text" }
     }
   ]
 }
@@ -64,3 +65,5 @@ oder einem Speicherfehler wird nichts übernommen. Wenn sich der Karteninhalt se
 Vorschau geändert hat, importiere die Datei erneut. Während einer laufenden Lernsitzung
 ist das Überarbeiten gesperrt. Die bestehenden Grenzen gelten weiter: 10 MiB je Datei,
 20.000 Zeichen pro Frage/Antwort und insgesamt 100.000 Karten in der Bibliothek.
+
+Parametrisierte Aufgaben, gekürzte Brüche und numerische Lückentoleranzen werden ebenfalls unterstützt; Format und Zahlennotationen stehen in [Aufgabentypen](task-types.md).

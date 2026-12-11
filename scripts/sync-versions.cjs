@@ -8,7 +8,7 @@ function replaceRequired(text, pattern, replacement, count, label) {
   return text.replace(pattern, replacement)
 }
 
-async function syncVersions({ root = process.cwd(), prepare = false } = {}) {
+async function syncVersions({ root = process.cwd(), prepare = false, check = false } = {}) {
   const names = ['package.json', 'package-lock.json', 'android/app/build.gradle', 'ios/App/App.xcodeproj/project.pbxproj']
   const originals = await Promise.all(names.map(name => fs.readFile(path.join(root, name), 'utf8')))
   const pkg = JSON.parse(originals[0])
@@ -39,6 +39,10 @@ async function syncVersions({ root = process.cwd(), prepare = false } = {}) {
   ios = replaceRequired(ios, /\bCURRENT_PROJECT_VERSION\s*=\s*[^;]+;/g, `CURRENT_PROJECT_VERSION = ${nativeBuildNumber};`, 2, 'iOS build numbers')
   const updates = [prepare ? JSON.stringify(pkg, null, 2) + '\n' : originals[0],
     prepare ? JSON.stringify(lock, null, 2) + '\n' : originals[1], android, ios]
+  if (check) {
+    if (updates.some((value, i) => value !== originals[i])) throw new Error('Platform versions differ.')
+    return { version, nativeBuildNumber, changed: [] }
+  }
   const changed = []
   try {
     for (let index = 0; index < names.length; index += 1) {
@@ -59,11 +63,11 @@ module.exports = { syncVersions }
 
 if (require.main === module) {
   const args = process.argv.slice(2)
-  if (args.some(arg => arg !== '--prepare') || args.length > 1) {
-    console.error('Usage: sync-versions.cjs [--prepare]')
+  if (args.some(arg => !['--prepare', '--check'].includes(arg)) || args.length > 1) {
+    console.error('Usage: sync-versions.cjs [--prepare | --check]')
     process.exitCode = 1
   } else {
-    syncVersions({ prepare: args.includes('--prepare') }).then(result => {
+    syncVersions({ prepare: args.includes('--prepare'), check: args.includes('--check') }).then(result => {
       console.log(`All platforms: ${result.version}, native build ${result.nativeBuildNumber}.`)
     }).catch(error => { console.error(error.message); process.exitCode = 1 })
   }

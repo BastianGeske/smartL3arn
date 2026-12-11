@@ -68,11 +68,11 @@ export function usePathAi({ row, key, token, questionKey, prose, saving, explana
       await library.updatePath(path, current => {
         if (request !== serial) return current.progress
         const next = gradeWritten(current, expected, submitted, criteria, aiModel.value)
-        if (next === current.progress) throw new Error()
+        if (next === current.progress) return current.progress
         return next
       })
     } catch {
-      if (request !== serial) return
+      if (request !== serial || library.transactionBusy || token.value !== expected) return
       if (library.persistenceIssue) { notice.value = library.saveError || t('path.saveFailed'); return }
       await switchMode('local')
       if (key.value === path && !library.persistenceIssue) notice.value = t('path.aiFallback')

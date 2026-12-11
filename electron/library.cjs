@@ -14,11 +14,17 @@ async function exists(file) {
 }
 
 async function readLibrary(file, today) {
-  const { checkDataSize, MAX_FILE_BYTES, normalizeAppData } = await validation;
-  if ((await fs.stat(file)).size > MAX_FILE_BYTES) throw new Error('Library too large.');
+  const { checkDataSize, MAX_SNAPSHOT_BYTES, recoverAppData } = await validation;
+  if ((await fs.stat(file)).size > MAX_SNAPSHOT_BYTES) throw new Error('Library too large.');
   const raw = await fs.readFile(file, 'utf8');
-  checkDataSize(raw);
-  return normalizeAppData(JSON.parse(raw), today);
+  checkDataSize(raw, MAX_SNAPSHOT_BYTES);
+  const result = recoverAppData(JSON.parse(raw), today);
+  if (result.recovered) {
+    await fs.copyFile(file, file + '.recovery-' + randomUUID() + '.json');
+    return { ...result.data, recovered: true };
+  }
+  const preserveWorkspaces = (await fs.readdir(path.dirname(file))).some(name => name.includes('.recovery-'));
+  return preserveWorkspaces ? { ...result.data, preserveWorkspaces: true } : result.data;
 }
 
 async function loadLibrary(target, legacy, today) {

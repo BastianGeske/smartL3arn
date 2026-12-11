@@ -1,6 +1,6 @@
 # Promptvorlage zum Überarbeiten und Ergänzen vorhandener Stapel
 
-Stand: 30. November 2026, mit dem aktuellen Zusatz-JSON-Import abgeglichen.
+Stand: 11. Dezember 2026, mit dem aktuellen Zusatz-JSON-Import abgeglichen.
 Diese Vorlage erzeugt Änderungen für einen vorhandenen Stapel. Für einen neuen
 Stapel verwende die [Erstellungsvorlage](flashcard-prompt.md).
 
@@ -251,7 +251,7 @@ TECHNISCHE REGELN
   rechnet Einheiten lokal nicht automatisch um. Groß-/Kleinschreibung beachten.
   Beschränke die erlaubten Einheiten in front auf die hinterlegten Varianten.
 - Textlücken akzeptieren normalisierte Antworten und hinterlegte alternatives,
-  keine frei interpretierten Synonyme. Zahlenlücken werden exakt verglichen.
+  keine frei interpretierten Synonyme. Zahlenlücken unterstützen eine optionale nichtnegative absolute `tolerance`; ohne sie wird exakt verglichen.
 - Mathematik in front, back und explanation mit LaTeX-Begrenzern schreiben:
   im JSON etwa "Berechne \\(2+2\\).". Keine Dollar-Begrenzer verwenden.
   In answer.value für formula und solutionSteps mit kind math nur reines LaTeX.
@@ -338,3 +338,5 @@ keine weiteren Änderungen, solange Karten-IDs und Fragetexte unverändert bleib
 
 Details zu Zuordnung und Ersetzung stehen in der [Zusatz-JSON-Anleitung](json-supplements.md),
 die vollständige technische Referenz unter [Aufgabentypen](task-types.md).
+
+Optionale Erweiterungen (nur bei passendem Quellmaterial): `generation` für parametrisierte Rechenaufgaben und `reduced:true` für vollständig gekürzte Bruchantworten; Details und Zahlen-Notationen stehen in `docs/task-types.md`. Punkt und Komma sind gleichwertige Dezimalzeichen.

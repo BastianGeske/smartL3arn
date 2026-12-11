@@ -18,10 +18,8 @@ it('sends the shared rubric request to Android without exposing a key or alterin
   const result = await getAiBridge()!.evaluateCriteria!(input)
   expect(result.ok).toBe(true)
   const sent = native.evaluateCriteria.mock.calls[0]![0]
-  expect(sent.request.model).toBe('test/model')
-  expect(sent.request.max_tokens).toBe(4096)
-  expect(JSON.parse(sent.request.messages[1].content).learner_answer).toBe(input.userAnswer)
-  expect(sent.request.response_format.json_schema.name).toBe('learning_objective_evidence')
+  expect(sent).toEqual(input)
+  expect(sent).not.toHaveProperty('request')
   expect(sent).not.toHaveProperty('apiKey')
 })
 it('rejects invalid criteria before requesting inference', async () => {

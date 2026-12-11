@@ -49,7 +49,7 @@ describe('JSON import', () => {
     await new BrowserStorage().save({ decks: restored })
     expect((await new BrowserStorage().load()).decks[0].cards).toHaveLength(cards.length)
     cards[0].front += '!'
-    expect(() => backupJson(data)).toThrow()
+    expect(() => backupJson(data)).not.toThrow()
   })
 
   it('rejects a mixed backup with the failing deck name or position', async () => {

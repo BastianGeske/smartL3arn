@@ -12,12 +12,13 @@ export async function saveExport(
   if (Capacitor.isNativePlatform()) {
     try {
       await Filesystem.writeFile({
-        path: filename,
+        path: `exports/${filename}`,
+        recursive: true,
         data: content,
         directory: Directory.Cache,
         encoding: Encoding.UTF8,
       })
-      const { uri } = await Filesystem.getUri({ path: filename, directory: Directory.Cache })
+      const { uri } = await Filesystem.getUri({ path: `exports/${filename}`, directory: Directory.Cache })
       await Share.share({
         title: filename,
         files: [uri],

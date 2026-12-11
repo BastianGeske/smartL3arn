@@ -1,11 +1,16 @@
-import { nextTick, onBeforeUnmount, watch, type ComputedRef } from 'vue'
+import { nextTick, onBeforeUnmount, watch, type Ref, type ComputedRef } from 'vue'
 
 /** Keep keyboard navigation inside the open dialog and restore its trigger. */
-export function useDialogKeyboard(editor: ComputedRef<unknown>) {
+let bodyLocks = 0
+const dialogs: Ref<HTMLElement | undefined>[] = []
+export function useDialogKeyboard(editor: ComputedRef<unknown>, root: Ref<HTMLElement | undefined>) {
+  let locked = false
+  const unlock = () => { if (locked) { locked = false; bodyLocks--; dialogs.splice(dialogs.indexOf(root), 1); document.body.classList.toggle('modal-open', bodyLocks > 0) } }
   let trigger: HTMLElement | null = null
   const trap = (event: KeyboardEvent) => {
     if (event.key !== 'Tab') return
-    const dialog = document.querySelector<HTMLElement>('.modal-overlay .modal')
+    const dialog = root.value
+    if (!dialog || dialogs[dialogs.length - 1] !== root) return
     const controls = [
       ...Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, math-field:not([readonly]), [tabindex="0"]') || []),
       ...document.querySelectorAll<HTMLElement>('.notification-stack button'),
@@ -28,9 +33,11 @@ export function useDialogKeyboard(editor: ComputedRef<unknown>) {
   }
   watch(editor, (value) => {
     if (value) {
+      if (!locked) { locked = true; bodyLocks++; dialogs.push(root); document.body.classList.add('modal-open') }
       trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
       document.addEventListener('keydown', trap)
     } else {
+      unlock()
       document.removeEventListener('keydown', trap)
       if (trigger?.isConnected) trigger.focus()
       // Saving can remove a resolved import item that originally opened this dialog.
@@ -41,6 +48,6 @@ export function useDialogKeyboard(editor: ComputedRef<unknown>) {
         else document.getElementById('import-quality-title')?.focus()
       })
     }
-  }, { flush: 'sync' })
-  onBeforeUnmount(() => document.removeEventListener('keydown', trap))
+  }, { flush: 'sync', immediate: true })
+  onBeforeUnmount(() => { unlock(); document.removeEventListener('keydown', trap) })
 }

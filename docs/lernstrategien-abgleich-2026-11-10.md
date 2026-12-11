@@ -1,3 +1,5 @@
+> Historischer Bericht vom Datum im Dateinamen; kein aktueller Status- oder Freigabenachweis.
+
 # Lernstrategien und Abgleich mit smartL3arn
 
 Umsetzungsstand: Die hier dokumentierten Befunde wurden anschließend bearbeitet; Details und Prüfungen stehen in [Lernabläufe nach dem Forschungsabgleich](learning-policy.md). Die folgenden Reproduktionen dokumentieren den ursprünglichen Zustand.

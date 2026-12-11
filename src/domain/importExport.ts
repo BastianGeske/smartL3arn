@@ -1,4 +1,4 @@
-import { checkDataSize } from '../../shared/data-validation.mjs'
+import { checkDataSize, MAX_SNAPSHOT_BYTES } from '../../shared/data-validation.mjs'
 import { todayStr } from './dates'
 import type { AppData, Card, Deck, TaskDefinition } from './types'
 import { normalizeTask, taskSolution } from '../../shared/tasks.mjs'
@@ -29,6 +29,7 @@ export function createCard(front: string, back: string, task?: TaskDefinition): 
 }
 
 export function parseCards(text: string): ParsedCard[] {
+  const appExport = text.replace(/^\uFEFF/, '').startsWith('#smartL3arn-csv:1\n')
   const content = text.replace(/^\uFEFF/, '')
   const firstLine = content
     .split(/\r\n|\r|\n/)
@@ -68,11 +69,12 @@ export function parseCards(text: string): ParsedCard[] {
   const ankiHtml = /^#separator:tab(?:\r\n|\r|\n)#html:true(?:\r\n|\r|\n)/i.test(content)
   const readField = (field: string) => ankiHtml
     ? field.trim().replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    : field.trim()
+    : appExport && field.trim().startsWith("''") ? field.trim().slice(1) : appExport ? field.trim().replace(/^'(?=[\s\u0000-\u001f]*[=+@-]|[\t\r\n])/, '') : field.trim()
   const cards: ParsedCard[] = []
   rows.forEach((parts, index) => {
     if (!ankiHtml && index === 0 && parts.length === 2
       && parts[0].toLowerCase() === 'front' && parts[1].toLowerCase() === 'back') return
+    if (parts.length > 2) throw new SyntaxError('Expected exactly two columns.')
     if (parts.length >= 2 && parts[0].trim() && parts[1].trim()) {
       cards.push({ front: readField(parts[0]), back: readField(parts[1]) })
     }
@@ -141,7 +143,7 @@ export function csvEscape(value: unknown): string {
 export function backupJson(data: AppData | Deck): string {
   const output = 'decks' in data && data.learningPaths ? { ...data, learningPaths: data.learningPaths.map(row => ({ ...row, content: { ...row.content, schemaVersion: 2 } })) } : data
   const raw = JSON.stringify(output)
-  checkDataSize(raw)
+  checkDataSize(raw, 'decks' in data ? MAX_SNAPSHOT_BYTES : undefined)
   return raw
 }
 
@@ -150,9 +152,10 @@ export function deckFilename(name: string): string {
 }
 
 export function deckToCsv(deck: Deck): string {
-  return [
+  const escaped = (value: string) => value.startsWith("'") ? csvEscape("'" + value) : csvEscape(value)
+  return '#smartL3arn-csv:1\n' + [
     ['front', 'back'],
-    ...deck.cards.map((card) => [csvEscape(taskQuestion(card)), csvEscape(card.task?.kind === 'true_false' ? t(card.task.correct ? 'task.true' : 'task.false') + (card.task.explanation ? '\n\n' + card.task.explanation : '') : card.back)]),
+    ...deck.cards.map((card) => [escaped(taskQuestion(card)), escaped(card.task?.kind === 'true_false' ? t(card.task.correct ? 'task.true' : 'task.false') + (card.task.explanation ? '\n\n' + card.task.explanation : '') : card.back)]),
   ].map((row) => row.join(',')).join('\n')
 }
 

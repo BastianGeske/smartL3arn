@@ -1,4 +1,4 @@
-import { checkDataSize, normalizeAppData } from '../../../shared/data-validation.mjs'
+import { checkDataSize, MAX_SNAPSHOT_BYTES, recoverAppData } from '../../../shared/data-validation.mjs'
 import { todayStr } from '../../domain/dates'
 import type { AppData } from '../../domain/types'
 import type { StorageRepository } from './StorageRepository'
@@ -6,7 +6,7 @@ import type { StorageRepository } from './StorageRepository'
 const LEGACY_KEY = 'ankiweb_v1'
 const STORE = 'library'
 const KEY = 'current'
-interface Snapshot { revision: number; raw: string }
+interface Snapshot { revision: number; raw: string; preserveWorkspaces?: boolean }
 
 export class LibraryConflict extends Error {
   constructor() { super('The library was changed in another tab.') }
@@ -60,8 +60,10 @@ export class BrowserStorage implements StorageRepository {
       const strict = store.transaction.durability === 'strict'
       if (snapshot !== undefined) {
         if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1) throw new Error('Invalid library revision.')
-        checkDataSize(snapshot.raw)
-        const data = JSON.parse(snapshot.raw) as AppData
+        checkDataSize(snapshot.raw, MAX_SNAPSHOT_BYTES)
+        const result = recoverAppData(JSON.parse(snapshot.raw), todayStr())
+        if (result.recovered) { snapshot.preserveWorkspaces = true; store.put(snapshot, KEY); store.put(snapshot, `recovery-${snapshot.revision}`) }
+        const data = { ...result.data, ...(result.recovered ? { recovered: true } : {}), ...((result.recovered || snapshot.preserveWorkspaces) ? { preserveWorkspaces: true } : {}) }
         const legacyToRemove = strict ? localStorage.getItem(LEGACY_KEY) : null
         // The existing snapshot may have been written with relaxed durability.
         if (legacyToRemove !== null) store.put(snapshot, KEY)
@@ -69,11 +71,13 @@ export class BrowserStorage implements StorageRepository {
       }
       const raw = localStorage.getItem(LEGACY_KEY)
       if (raw === null) return { revision: 0, data: { decks: [] }, legacyToRemove: null }
-      checkDataSize(raw)
-      const data = normalizeAppData(JSON.parse(raw), todayStr())
-      const normalized = JSON.stringify(data)
-      checkDataSize(normalized)
-      store.put({ revision: 1, raw: normalized }, KEY)
+      checkDataSize(raw, MAX_SNAPSHOT_BYTES)
+      const result = recoverAppData(JSON.parse(raw), todayStr())
+      if (result.recovered) store.put({ revision: 0, raw }, 'recovery-legacy')
+      const data = { ...result.data, ...(result.recovered ? { recovered: true } : {}) }
+      const normalized = JSON.stringify(result.data)
+      checkDataSize(normalized, MAX_SNAPSHOT_BYTES)
+      store.put({ revision: 1, raw: normalized, ...(result.recovered ? { preserveWorkspaces: true } : {}) }, KEY)
       return { revision: 1, data, legacyToRemove: strict ? raw : null }
     }, true)
     if (legacyToRemove !== null) {
@@ -87,14 +91,14 @@ export class BrowserStorage implements StorageRepository {
 
   async save(data: AppData): Promise<void> {
     const raw = JSON.stringify(data)
-    checkDataSize(raw)
+    checkDataSize(raw, MAX_SNAPSHOT_BYTES)
     const expected = this.revision
     this.revision = await transaction((snapshot, store) => {
       if ((snapshot?.revision ?? 0) !== expected || (!snapshot && localStorage.getItem(LEGACY_KEY) !== null)) {
         throw new LibraryConflict()
       }
       const revision = expected + 1
-      store.put({ revision, raw }, KEY)
+      store.put({ revision, raw, ...(snapshot?.preserveWorkspaces ? { preserveWorkspaces: true } : {}) }, KEY)
       return revision
     })
   }

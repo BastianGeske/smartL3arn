@@ -33,9 +33,13 @@ public class NativeAiPlugin extends Plugin {
     private final ScheduledExecutorService deadlines = Executors.newSingleThreadScheduledExecutor();
     private JSONObject config = new JSONObject();
     private final Object lock = new Object();
-    private boolean persistenceError;
+    private volatile boolean persistenceError;
+    private final java.util.Set<PluginCall> pending = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private JSONObject templates = new JSONObject();
     private static final String ALIAS = "smartL3arn.openrouter";
     @Override public void load() {
+        try (InputStream input = getContext().getAssets().open("ai-request-templates.json")) { templates = new JSONObject(read(input, 128000)); }
+        catch (Exception ignored) { /* Evaluations fail closed if templates are absent. */ }
         try (InputStream input = getContext().getAssets().open("openrouter-private-build.json")) {
             config = new JSONObject(read(input, 64000));
         } catch (Exception ignored) { /* A build without credentials is supported. */ }
@@ -79,40 +83,100 @@ public class NativeAiPlugin extends Plugin {
         }
     }
     private JSObject result(boolean ok, String reason) { JSObject r = new JSObject(); r.put("ok", ok); if (reason != null) r.put("reason", reason); return r; }
+    private void resolve(PluginCall call, JSObject value) { if (pending.remove(call)) call.resolve(value); }
     private interface Action { void run() throws Exception; }
-    private void execute(PluginCall call, Action action) { executor.execute(() -> { try { action.run(); } catch (Exception ignored) { call.resolve(result(false, "secure-storage-unavailable")); } }); }
+    private void execute(PluginCall call, Action action) {
+        pending.add(call);
+        try { executor.execute(() -> { try { action.run(); } catch (Exception ignored) { if (pending.contains(call)) resolve(call,result(false, "secure-storage-unavailable")); } finally { pending.remove(call); } }); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { resolve(call,result(false, "unavailable")); }
+    }
     @PluginMethod public void getAiStatus(PluginCall call) { execute(call, () -> {
         JSONObject record = credential(); boolean configured = !record.optString("key").isEmpty() && !"disabled".equals(record.optString("source"));
         JSObject r = new JSObject(); r.put("available", true); r.put("configured", configured); r.put("model", model());
-        r.put("credentialSource", configured ? "user".equals(record.optString("source")) ? "stored" : "bundled" : JSONObject.NULL); call.resolve(r);
+        r.put("credentialSource", configured ? "user".equals(record.optString("source")) ? "stored" : "bundled" : JSONObject.NULL); resolve(call,r);
     }); }
-    @PluginMethod public void removeOpenRouterKey(PluginCall call) { execute(call, () -> { writeCredential("disabled", ""); call.resolve(result(true, null)); }); }
-    @PluginMethod public void restoreBuildKey(PluginCall call) { execute(call, () -> { writeCredential("build", config.optString("OPENROUTER_API_KEY", "")); call.resolve(result(true, null)); }); }
+    @PluginMethod public void removeOpenRouterKey(PluginCall call) { execute(call, () -> { writeCredential("disabled", ""); resolve(call,result(true, null)); }); }
+    @PluginMethod public void restoreBuildKey(PluginCall call) { execute(call, () -> { writeCredential("build", config.optString("OPENROUTER_API_KEY", "")); resolve(call,result(true, null)); }); }
     @PluginMethod public void saveOpenRouterKey(PluginCall call) { execute(call, () -> {
         String key = call.getString("apiKey", "").trim();
-        if (key.isEmpty() || key.length() > 4000) { call.resolve(result(false, "invalid-input")); return; }
+        if (key.isEmpty() || key.length() > 4000) { resolve(call,result(false, "invalid-input")); return; }
         JSObject response = request("key", key, null);
-        if (response.optBoolean("ok")) writeCredential("user", key);
-        call.resolve(response);
+        if (response.optBoolean("ok")) {
+            try { credential(); } catch (Exception error) {
+                if (!(error instanceof javax.crypto.AEADBadTagException || error instanceof android.security.keystore.KeyPermanentlyInvalidatedException || error instanceof java.security.UnrecoverableKeyException || error instanceof org.json.JSONException || error instanceof IllegalArgumentException)) throw error;
+                synchronized(lock) { KeyStore store=KeyStore.getInstance("AndroidKeyStore"); store.load(null); store.deleteEntry(ALIAS); credentialFile().delete(); }
+            }
+            writeCredential("user", key);
+        }
+        resolve(call,response);
     }); }
     @PluginMethod public void testOpenRouterConnection(PluginCall call) { execute(call, () -> {
         JSONObject record = credential(); String key = record.optString("key");
-        call.resolve(key.isEmpty() ? result(false, "not-configured") : request("key", key, null));
+        resolve(call,key.isEmpty() ? result(false, "not-configured") : request("key", key, null));
     }); }
     @PluginMethod public void evaluateCriteria(PluginCall call) { evaluate(call); }
     @PluginMethod public void evaluateAnswer(PluginCall call) { evaluate(call); }
     private void evaluate(PluginCall call) { execute(call, () -> {
         String key = credential().optString("key");
-        if (key.isEmpty()) { call.resolve(result(false, "not-configured")); return; }
-        JSObject supplied = call.getObject("request");
-        if (supplied == null || supplied.toString().length() > 64000 || supplied.optJSONArray("messages") == null
-            || supplied.optJSONArray("messages").length() != 2 || supplied.optJSONObject("response_format") == null) {
-            call.resolve(result(false, "invalid-input")); return;
-        }
-        supplied.put("model", model()); supplied.put("max_tokens", 4096);
-        call.resolve(request("chat/completions", key, supplied));
+        if (key.isEmpty()) { resolve(call,result(false, "not-configured")); return; }
+        JSONObject supplied;
+        try { supplied = evaluationRequest(call); } catch (Exception ignored) { resolve(call,result(false, "invalid-input")); return; }
+        resolve(call,request("chat/completions", key, supplied));
     }); }
+    private String field(PluginCall call, String name, boolean empty, boolean preserve) throws Exception {
+        Object raw = call.getData().opt(name);
+        if (!(raw instanceof String)) throw new IllegalArgumentException();
+        String value = (String)raw;
+        if (!empty && value.trim().isEmpty() || (preserve ? value : value.trim()).length() > 4000) throw new IllegalArgumentException();
+        return preserve ? value : value.trim();
+    }
+    private JSONObject evaluationRequest(PluginCall call) throws Exception {
+        if (call.getData().has("request")) throw new IllegalArgumentException();
+        String scope = "evaluateCriteria".equals(call.getMethodName()) ? "criteria" : call.getString("evaluationScope", "answer");
+        if (!java.util.Arrays.asList("answer", "working", "answer_and_working", "criteria").contains(scope)) throw new IllegalArgumentException();
+        String language = call.getString("language", "auto");
+        if (!java.util.Arrays.asList("de", "en").contains(language)) language = "auto";
+        JSONObject body = new JSONObject(templates.getJSONObject(language + ":" + scope).toString());
+        body.put("model", model());
+        JSONObject context = new JSONObject().put("deck", field(call,"deckName",true,false)).put("question",field(call,"question",false,false))
+            .put("reference_answer",field(call,"referenceAnswer",false,scope.equals("criteria"))).put("learner_answer",field(call,"userAnswer",false,scope.equals("criteria")));
+        if (scope.equals("working") || scope.equals("answer_and_working")) context.put("reference_working",field(call,"referenceWorking",true,false)).put("learner_working",field(call,"userWorking",false,false));
+        if (scope.equals("criteria")) {
+            JSONArray criteria = call.getArray("criteria"), ids = new JSONArray(), clean = new JSONArray();
+            if (criteria == null || criteria.length() < 1 || criteria.length() > 8) throw new IllegalArgumentException();
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (int i=0; i<criteria.length(); i++) {
+                JSONObject item=criteria.getJSONObject(i);
+                Object id=item.opt("id"), description=item.opt("description");
+                if (!(id instanceof String) || !((String)id).matches("[A-Za-z0-9_-]{1,80}") || !seen.add((String)id)
+                    || !(description instanceof String) || ((String)description).trim().isEmpty() || ((String)description).length()>480) throw new IllegalArgumentException();
+                ids.put(id); clean.put(new JSONObject().put("id",id).put("description",description));
+            }
+            context.put("criteria",clean);
+            if (call.getData().has("answerFormat")) {
+                String format=call.getString("answerFormat");
+                if (!java.util.Arrays.asList("text","code","formula").contains(format)) throw new IllegalArgumentException();
+                context.put("answer_format",format);
+            }
+            if (call.getData().has("codeLanguage")) { String value=field(call,"codeLanguage",false,false); if(value.length()>80) throw new IllegalArgumentException(); context.put("code_language",value); }
+            body.getJSONObject("response_format").getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("criteria").getJSONObject("items").getJSONObject("properties").getJSONObject("id").put("enum",ids);
+        }
+        body.getJSONArray("messages").getJSONObject(1).put("content",context.toString());
+        return body;
+    }
     private JSObject request(String endpoint, String key, JSONObject body) {
+        if (body != null) {
+            android.content.SharedPreferences prefs=getContext().getSharedPreferences("ai-limits",0);
+            String day=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).format(new java.util.Date());
+            try {
+                long now=System.currentTimeMillis(); JSONArray recent=new JSONArray(prefs.getString("recent","[]")), next=new JSONArray();
+                for(int i=0;i<recent.length();i++) if(recent.getLong(i)>now-60000) next.put(recent.getLong(i));
+                int count=day.equals(prefs.getString("day",""))?prefs.getInt("count",0):0;
+                if(next.length()>=10 || count>=100) return result(false,"rate-limit");
+                next.put(now);
+                if(!prefs.edit().putString("day",day).putInt("count",count+1).putString("recent",next.toString()).commit()) return result(false,"unavailable");
+            } catch(Exception ignored) { return result(false,"unavailable"); }
+        }
         long started = System.currentTimeMillis(); int status = 0; String reason = null; JSONObject json = null;
         HttpURLConnection connection = null;
         AtomicBoolean timedOut = new AtomicBoolean(false); ScheduledFuture<?> deadline = null;
@@ -212,7 +276,7 @@ public class NativeAiPlugin extends Plugin {
         } catch (Exception ignored) { persistenceError = true; }
     }
     private void increment(JSONObject object, String field, long amount) throws Exception { object.put(field, object.optLong(field) + amount); }
-    @PluginMethod public void getApiUsage(PluginCall call) { execute(call, () -> { JSObject r = new JSObject(); r.put("model",model()); r.put("groups",readJournal().getJSONArray("groups")); r.put("persistenceError",persistenceError); r.put("unreadableEntries",0); call.resolve(r); }); }
-    @PluginMethod public void getAiDiagnostics(PluginCall call) { execute(call, () -> { JSObject r = new JSObject(); r.put("filename","openrouter-android.json"); r.put("content",readJournal().getJSONArray("diagnostics").toString()); r.put("persistenceError",persistenceError); call.resolve(r); }); }
-    @Override protected void handleOnDestroy() { executor.shutdownNow(); deadlines.shutdownNow(); }
+    @PluginMethod public void getApiUsage(PluginCall call) { execute(call, () -> { JSObject r = new JSObject(); r.put("model",model()); r.put("groups",readJournal().getJSONArray("groups")); r.put("persistenceError",persistenceError); r.put("unreadableEntries",0); resolve(call,r); }); }
+    @PluginMethod public void getAiDiagnostics(PluginCall call) { execute(call, () -> { JSObject r = new JSObject(); r.put("filename","openrouter-android.json"); r.put("content",readJournal().getJSONArray("diagnostics").toString()); r.put("persistenceError",persistenceError); resolve(call,r); }); }
+    @Override protected void handleOnDestroy() { for (PluginCall call : pending) resolve(call,result(false,"unavailable")); pending.clear(); executor.shutdownNow(); deadlines.shutdownNow(); }
 }

@@ -2,7 +2,7 @@ import { normalizePaths } from '../../shared/learning-paths.mjs'
 import { t, type TranslationKey } from '../i18n'
 import { createCard, genId, parseCards } from '../domain/importExport'
 import { todayStr } from '../domain/dates'
-import { checkDataSize, MAX_CARDS, MAX_FILE_BYTES, normalizeDeck } from '../../shared/data-validation.mjs'
+import { checkDataSize, MAX_CARDS, MAX_FILE_BYTES, MAX_SNAPSHOT_BYTES, normalizeDeck } from '../../shared/data-validation.mjs'
 import type { AppData, Card, Deck } from '../domain/types'
 import { TaskValidationError } from '../../shared/tasks.mjs'
 import { SupplementError } from '../domain/jsonSupplement'
@@ -23,10 +23,10 @@ function deckFromBackup(value: unknown, fallbackName = t('import.defaultDeck'), 
   catch (error) { throw new ImportError(error instanceof TaskValidationError ? `task.${error.code}` as TranslationKey : 'import.invalidBackup') }
 }
 
-async function readImportFile(file: File): Promise<string> {
-  if (file.size > MAX_FILE_BYTES) throw new ImportError('import.tooLarge')
+async function readImportFile(file: File, maxBytes = MAX_FILE_BYTES): Promise<string> {
+  if (file.size > maxBytes) throw new ImportError('import.tooLarge')
   const content = await file.text()
-  try { checkDataSize(content) } catch { throw new ImportError('import.tooLarge') }
+  try { checkDataSize(content, maxBytes) } catch { throw new ImportError('import.tooLarge') }
   return content
 }
 
@@ -41,7 +41,12 @@ export async function importJsonFile(file: File, { keepDeckIds = false } = {}): 
 }
 
 export async function importLibraryFile(file: File, { keepDeckIds = false } = {}): Promise<AppData> {
-  const parsed = await readJsonSupplement(file)
+  const content = await readImportFile(file, MAX_SNAPSHOT_BYTES)
+  let parsed: unknown
+  try { parsed = JSON.parse(content.replace(/^\uFEFF/, '')) } catch { throw new ImportError('import.parseError') }
+  if (!(isRecord(parsed) && Array.isArray(parsed.decks))) {
+    try { checkDataSize(content) } catch { throw new ImportError('import.tooLarge') }
+  }
   if (isRecord(parsed) && Array.isArray(parsed.decks)) {
     if (parsed.decks.length > 1000) throw new ImportError('import.tooLarge')
     const decks = parsed.decks.map((deck, index) => {

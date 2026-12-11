@@ -12,8 +12,9 @@ const FILES = ${JSON.stringify(files)};
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(NAME);
   // Sequential caching bounds download/memory pressure on mobile devices.
-  for (const file of FILES) await cache.add(new URL(file, self.registration.scope));
+  for (const file of FILES) await cache.add(new Request(new URL(file, self.registration.scope), { cache: 'reload' }));
 })()));
+self.addEventListener('message', event => { if (event.data === 'activate-update') self.skipWaiting(); });
 self.addEventListener('activate', event => event.waitUntil((async () => {
   for (const key of await caches.keys()) if (key.startsWith('smartl3arn-offline-') && key !== NAME) await caches.delete(key);
   await self.clients.claim();

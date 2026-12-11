@@ -388,15 +388,17 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     const value = session.value
     const item = currentItem.value
     const index = value?.index
+    if (value?.timeUp || value?.durationMs && Date.now() >= value.startTime + value.durationMs) { ui.showError('smart.ratingExpired'); return }
     if (generationError.value || !value || !item || value.phase !== 'reviewing' || value.timeUp || value.sessionSaved || refreshAttempt()) return
     await library.persist(() => {
       const deck = currentDeck.value
       const card = sourceCard.value
       if (session.value !== value || value.index !== index || currentItem.value !== item || !deck || !card
         || value.phase !== 'reviewing' || value.timeUp || value.sessionSaved || refreshAttempt()
-        || (value.durationMs && Date.now() >= value.startTime + value.durationMs)
+
         || !practiceReady(deck, card.id)) return false
 
+      if (value.durationMs && Date.now() >= value.startTime + value.durationMs) { ui.showError('smart.ratingExpired'); return false }
       const key = ratingKey(rating)
       const queueKey = `${item.deckId}:${item.cardId}`
       const requeueCount = value.requeues[queueKey] || 0

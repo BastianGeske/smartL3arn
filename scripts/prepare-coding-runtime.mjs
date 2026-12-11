@@ -1,5 +1,5 @@
 // Local, public runtime assets only. No environment variables or credentials.
-import { mkdir, cp, writeFile, readFile, access, readdir } from 'node:fs/promises'
+import { mkdir, cp, writeFile, readFile, access, readdir, rename, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -7,13 +7,26 @@ const output = root + 'build/coding-runtime/'
 const cache = root + 'node_modules/.cache/smartl3arn-coding/'
 await mkdir(output, { recursive: true })
 const base = 'https://github.com/cppstudio-io/wasm-clang-runtime/releases/download/v0.1.0/'
-const source = 'https://raw.githubusercontent.com/cppstudio-io/wasm-clang-runtime/v0.1.0/'
+const source = 'https://raw.githubusercontent.com/cppstudio-io/wasm-clang-runtime/4e04be62628cf3cc22529c53d6ba58ad14639569/'
+const pins = JSON.parse(await readFile(new URL('./coding-downloads.sha256.json', import.meta.url), 'utf8'))
 async function download(url, name, directory = output) {
-  await mkdir(new URL('.', 'file://' + directory + name), { recursive: true })
-  try { await access(directory + name); return } catch { /* First preparation. */ }
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Runtime download failed: ${name} (${response.status})`)
-  await writeFile(directory + name, new Uint8Array(await response.arrayBuffer()))
+  const expected = pins[name]
+  if (!expected) throw new Error('Unpinned runtime: ' + name)
+  const saved = cache + 'downloads/' + name
+  await mkdir(cache + 'downloads/', { recursive: true })
+  let valid = false
+  try { valid = createHash('sha256').update(await readFile(saved)).digest('hex') === expected } catch { /* Missing cache. */ }
+  if (!valid) {
+    await rm(saved, { force: true })
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`Runtime download failed: ${name} (${response.status})`)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (createHash('sha256').update(bytes).digest('hex') !== expected) throw new Error('Runtime hash mismatch: ' + name)
+    const temporary = saved + '.tmp'
+    try { await writeFile(temporary, bytes); await rename(temporary, saved) } finally { await rm(temporary, { force: true }) }
+  }
+  await mkdir(directory, { recursive: true })
+  await cp(saved, directory + name)
 }
 for (const name of ['clang22-noeh', 'lld22-noeh', 'sysroot22.tar']) await download(base + name, name)
 for (const name of ['shared.js', 'LICENSE', 'LICENSE.llvm', 'NOTICE']) {
@@ -59,5 +72,6 @@ const assets = {}
 for (const name of ['clang22-noeh', 'lld22-noeh', 'sysroot22.tar', 'memfs', 'shared.js', 'doppio.js', 'browserfs.js']) {
   assets[name] = createHash('sha256').update(await readFile(output + name)).digest('hex')
 }
+for (const name of javaFiles) assets['vendor/' + name] = createHash('sha256').update(await readFile(output + 'vendor/' + name)).digest('hex')
 await writeFile(output + 'manifest.json', JSON.stringify({ version: 'coding-1', assets }, null, 2))
 console.log('Local coding runtimes prepared. No credentials included.')

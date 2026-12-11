@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import katex from 'katex'
+import { DOLLAR_MATH_SOURCE } from '../../shared/math-notation.mjs'
 import 'katex/dist/katex.min.css'
 import { useI18n } from '../i18n'
 const props = defineProps<{ text: string; formula?: boolean; block?: boolean; formatBold?: boolean }>()
@@ -9,7 +10,7 @@ type Segment = { text: string; html?: string; error?: boolean; block?: boolean }
 type Group = { segments: Segment[]; bold?: boolean }
 
 const mathPattern = /\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/g
-const dollarPattern = /(?<!\\)\$\$([\s\S]+?)\$\$|(?<![\\$])\$(?![\s$])([^\n$]*?\S|[^\s$])(?<!\\)\$(?!\$)/g
+const dollarPattern = new RegExp(DOLLAR_MATH_SOURCE, 'g')
 const prosePattern = new RegExp([mathPattern.source, /(\*\*+)/.source, /\r?\n/.source].join('|'), 'g')
 
 function math(text: string, block: boolean): Segment {

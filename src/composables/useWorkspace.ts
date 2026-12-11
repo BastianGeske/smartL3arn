@@ -47,7 +47,8 @@ export function useWorkspace(context: Readonly<Ref<WorkspaceContext>>) {
   function retry(): Promise<void> { return ready.value ? flush() : load() }
   watch(() => JSON.stringify(context.value), load, { immediate: true, flush: 'sync' })
   const hide = () => { void flush() }
-  onMounted(() => { window.addEventListener('pagehide', hide); window.addEventListener('visibilitychange', hide) })
-  onBeforeUnmount(() => { void flush(); generation++; window.removeEventListener('pagehide', hide); window.removeEventListener('visibilitychange', hide) })
+  const visibility = () => { if (globalThis.document.visibilityState === 'hidden') hide() }
+  onMounted(() => { window.addEventListener('pagehide', hide); globalThis.document.addEventListener('visibilitychange', visibility) })
+  onBeforeUnmount(() => { void flush(); generation++; window.removeEventListener('pagehide', hide); globalThis.document.removeEventListener('visibilitychange', visibility) })
   return { document, ready, error, saving, flush, retry }
 }

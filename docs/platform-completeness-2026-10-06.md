@@ -1,3 +1,5 @@
+> Historischer Bericht vom Datum im Dateinamen; kein aktueller Status- oder Freigabenachweis.
+
 # Plattformprüfung vom 6. Oktober 2026
 
 Geprüft wurde der aktuelle Arbeitsstand einschließlich der noch nicht committeten Stapelbilder und Benachrichtigungen. Die gemeinsame Vue-Oberfläche, die Speicher- und KI-Schnittstellen, die nativen Einstiegspunkte, Plugin-Registrierungen, Ressourcen und Build-Konfigurationen wurden für Android, iOS, macOS und Windows abgeglichen. Die Prüfung bescheinigt keine Fehlerfreiheit und ersetzt keine Tests auf den Zielgeräten.

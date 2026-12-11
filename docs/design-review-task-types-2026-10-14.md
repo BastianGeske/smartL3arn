@@ -1,3 +1,5 @@
+> Historischer Bericht vom Datum im Dateinamen; kein aktueller Status- oder Freigabenachweis.
+
 # Design Review: Aufgabentypen und Lernansichten
 
 Die neuen Antwortfelder sind in das bestehende Design integriert. Im Karteneditor

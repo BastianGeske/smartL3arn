@@ -24,7 +24,7 @@ import MathContent from '../components/MathContent.vue'
 import { workingText } from '../domain/tasks'
 import { formatCountdown } from '../domain/study/timer'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const router = useRouter()
 const settings = useSettingsStore()
@@ -212,7 +212,7 @@ async function exit(): Promise<void> {
       :note="smart.session.timeUp ? t('smart.timeUp', { count: settings.smartConfig.duration }) : t('smart.allCards', { count: smart.session.queue.length })"
       :stats="smart.session.sessionStats"
     >
-      <p v-if="!smart.availability.count && smart.availability.nextPracticeAt">{{ t('study.availableAfter', { time: new Date(smart.availability.nextPracticeAt).toLocaleString() }) }}</p>
+      <p v-if="!smart.availability.count && smart.availability.nextPracticeAt">{{ t('study.availableAfter', { time: new Date(smart.availability.nextPracticeAt).toLocaleString(locale) }) }}</p>
       <div class="smart-done-actions">
         <button
           v-if="smart.availability.count"

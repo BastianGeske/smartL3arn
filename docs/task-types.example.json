@@ -214,6 +214,72 @@
           "three"
         ]
       }
+    },
+    {
+      "id": "generated-number",
+      "front": "Berechne {a}/3.",
+      "back": "Wird erzeugt",
+      "task": {
+        "kind": "calculation",
+        "answer": {
+          "kind": "number",
+          "value": "0"
+        },
+        "generation": {
+          "parameters": {
+            "a": {
+              "min": 1,
+              "max": 20
+            }
+          },
+          "answer": {
+            "kind": "number",
+            "expression": "a/3"
+          }
+        }
+      }
+    },
+    {
+      "id": "reduced-fraction",
+      "front": "Schreibe 50% als vollständig gekürzten Bruch.",
+      "back": "1/2",
+      "task": {
+        "kind": "calculation",
+        "answer": {
+          "kind": "fraction",
+          "numerator": "1",
+          "denominator": "2",
+          "reduced": true
+        }
+      }
+    },
+    {
+      "id": "tolerant-cloze",
+      "front": "Ein Drittel ist ungefähr {{n}}.",
+      "back": "0,333",
+      "task": {
+        "kind": "cloze",
+        "gaps": [
+          {
+            "id": "n",
+            "kind": "number",
+            "answer": "1/3",
+            "tolerance": "0,001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "scientific-number",
+      "front": "Wie viel sind 1,5 × 10^3?",
+      "back": "1500",
+      "task": {
+        "kind": "calculation",
+        "answer": {
+          "kind": "number",
+          "value": "1500"
+        }
+      }
     }
   ]
 }

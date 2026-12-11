@@ -120,7 +120,7 @@ it('deletes only the selected version and clears its draft recovery after the wr
   } finally { save.mockRestore() }
 })
 
-it('reclaims snapshot space for deck writes by deleting an installed path', async () => {
+it('keeps snapshots above the import limit usable alongside installed paths', async () => {
   const library = useLibraryStore()
   const template = example.chapters[0]!.objectives[0]!
   const text = '数'.repeat(8000)
@@ -139,10 +139,8 @@ it('reclaims snapshot space for deck writes by deleting an installed path', asyn
   const cards = Array.from({ length: 24 }, () => createCard(cardText, cardText))
   const deck = await library.createDeck('Deck')
 
-  await expect(library.addCards(deck.id, cards)).rejects.toThrow()
-  expect(library.deckById(deck.id)?.cards).toHaveLength(0)
-  await library.deletePath(key)
   await expect(library.addCards(deck.id, cards)).resolves.toBe(true)
+  expect(library.data.learningPaths?.some(row => row.content.id + '@' + row.content.version === key)).toBe(true)
   expect((await new BrowserStorage().load()).decks[0]?.cards).toHaveLength(cards.length)
 })
 

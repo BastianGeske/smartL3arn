@@ -106,3 +106,24 @@ it.each(['ignores', 'rejects'])('keeps the legacy library when IndexedDB %s stri
   expect(put).toHaveBeenCalledOnce()
   expect(localStorage.getItem('ankiweb_v1')).toBeNull()
 })
+
+it('loads valid cards after preserving a damaged snapshot in a recovery record', async () => {
+  const raw = JSON.stringify({ decks: [{ id: 'd', name: 'Deck', cards: [{ id: 'ok', front: 'Q', back: 'A' }, { id: 'broken', front: '', back: 'A' }] }] })
+  localStorage.setItem('ankiweb_v1', raw)
+  const tab = new BrowserStorage()
+  const data = await tab.load()
+  expect(data.decks[0]?.cards.map(card => card.id)).toEqual(['ok'])
+  const backup = await new Promise<unknown>((resolve, reject) => {
+    const request = indexedDB.open('smartL3arn')
+    request.onsuccess = () => {
+      const db = request.result
+      const tx = db.transaction('library', 'readonly')
+      const read = tx.objectStore('library').get('recovery-legacy')
+      read.onsuccess = () => resolve(read.result)
+      tx.oncomplete = () => db.close()
+    }
+    request.onerror = () => reject(request.error)
+  })
+  expect(backup).toEqual({ revision: 0, raw })
+  await expect(tab.save(data)).resolves.toBeUndefined()
+})

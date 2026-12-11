@@ -24,6 +24,7 @@ function savedFingerprint(row: SavedPath) {
 
 export const useLibraryStore = defineStore('library', () => {
   const data = ref<AppData>({ decks: [] })
+  const preserveWorkspaces = ref(false)
   const ready = ref(false)
   const saveError = ref<string | null>(null)
   const persistenceIssue = ref<'load' | 'save' | 'conflict' | null>(null)
@@ -38,7 +39,10 @@ export const useLibraryStore = defineStore('library', () => {
 
   async function hydrate(): Promise<void> {
     try {
-      data.value = normalizeAppData(await repository.load(), todayStr())
+      const loaded = await repository.load()
+      preserveWorkspaces.value = 'preserveWorkspaces' in loaded && !!loaded.preserveWorkspaces || 'recovered' in loaded && !!loaded.recovered
+      data.value = normalizeAppData(loaded, todayStr())
+      if ('recovered' in loaded && loaded.recovered) useUiStore().showError('common.recoveredData')
       // Keep the existing three-cover appearance stable when another deck is deleted.
       data.value.decks.forEach((deck, index) => { deck.coverId ??= defaultCover(index % 3) })
     } catch {
@@ -58,7 +62,7 @@ export const useLibraryStore = defineStore('library', () => {
     if (exclusive) transactionBusy.value = true
     try {
       if (previous) await previous
-      if (loadFailed) throw new Error(t('common.loadError'))
+      if (loadFailed || persistenceIssue.value === 'load') throw new Error(t('common.loadError'))
       if (persistenceIssue.value === 'conflict') throw new LibraryConflict()
       return await operation()
     } finally {
@@ -325,6 +329,7 @@ export const useLibraryStore = defineStore('library', () => {
     ready,
     saveError,
     persistenceIssue,
+    preserveWorkspaces,
     hydrate,
     persist,
     deckById,

@@ -12,7 +12,7 @@ import StudyCardBody from '../components/StudyCardBody.vue'
 import StudyRatingButtons from '../components/StudyRatingButtons.vue'
 import StudyCompletion from '../components/StudyCompletion.vue'
 
-const { t, formatNumber } = useI18n()
+const { t, formatNumber, locale } = useI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -126,7 +126,7 @@ function adjustFlashcardHeight(): void {
         <AppIcon name="calendar-days" :size="16" />
         {{ t('study.nextReview', { date: formatDateLabel(upcomingDate, undefined, { weekday: 'short', month: 'short', day: 'numeric' }) }) }}
       </template>
-      <p v-if="!study.availability.count && study.availability.nextPracticeAt">{{ t('study.availableAfter', { time: new Date(study.availability.nextPracticeAt).toLocaleString() }) }}</p>
+      <p v-if="!study.availability.count && study.availability.nextPracticeAt">{{ t('study.availableAfter', { time: new Date(study.availability.nextPracticeAt).toLocaleString(locale) }) }}</p>
       <div class="study-done-actions">
         <button v-if="study.deck.cards.length" class="btn btn-primary" type="button" :disabled="!study.availability.count" @click="study.start(study.deck.id)">
           <AppIcon name="rotate-ccw" :size="17" />

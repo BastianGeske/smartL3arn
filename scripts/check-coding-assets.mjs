@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto'
 const root = new URL('../build/coding-runtime/', import.meta.url)
 try {
   const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'))
+  const pinned = JSON.parse(await readFile(new URL('./coding-runtime-output.sha256.json', import.meta.url), 'utf8'))
+  if (JSON.stringify(manifest.assets) !== JSON.stringify(pinned)) throw new Error('Unapproved runtime manifest')
   for (const [name, expected] of Object.entries(manifest.assets)) {
-    if (!/^[a-zA-Z0-9._-]+$/.test(name)) throw new Error('Invalid runtime filename')
+    if (!/^[a-zA-Z0-9._/-]+$/.test(name) || name.split('/').includes('..') || name.startsWith('/')) throw new Error('Invalid runtime filename')
     const actual = createHash('sha256').update(await readFile(new URL(name, root))).digest('hex')
     if (actual !== expected) throw new Error('Runtime integrity check failed: ' + name)
   }

@@ -155,3 +155,20 @@ it('allows splitting a clean saved matching card with outer whitespace but requi
   await wrapper.get('#modal-front').setValue('Ordne die geänderten Begriffe zu.')
   expect(wrapper.get('.split-entry button').attributes('disabled')).toBeDefined()
 })
+
+it('saves a numeric cloze after its tolerance is cleared', async () => {
+  await wrapper.get('#task-type').setValue('cloze')
+  await wrapper.get('#modal-front').setValue('Wert: {{gap1}}')
+  await wrapper.get('.task-gap-config select').setValue('number')
+  await wrapper.get('.task-gap-config > input').setValue('1')
+  const tolerance = wrapper.get('.task-gap-config input[inputmode="decimal"]')
+  await tolerance.setValue('0,1')
+  await tolerance.setValue('')
+  await wrapper.get('.modal-footer .btn-primary').trigger('click')
+  await flushPromises()
+  await vi.waitFor(() => expect(useUiStore().cardEditor).toBeNull())
+  const task = useLibraryStore().decks[0]!.cards[0]!.task
+  expect(task).toMatchObject({ kind: 'cloze', gaps: [{ answer: '1' }] })
+  if (task?.kind !== 'cloze') throw Error()
+  expect(task.gaps[0]).not.toHaveProperty('tolerance')
+})

@@ -1,3 +1,4 @@
+import { generateTask, substituteParameters } from './generation.mjs'
 import { normalizeTask } from './tasks.mjs'
 import { criterionResults } from './rubric.mjs'
 import { codingFingerprint, normalizeCoding, normalizeCodingFiles } from './coding.mjs'
@@ -34,7 +35,7 @@ function choice(v, field, values) {
   return v
 }
 function id(v, seen, field) {
-  expect(typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v) && !seen.has(v), field)
+  expect(typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v) && !['__proto__', 'prototype', 'constructor'].includes(v) && !seen.has(v), field)
   seen.add(v)
   return v
 }
@@ -58,12 +59,18 @@ function written(v) {
 }
 function activity(v, seen, check) {
   object(v, 'activity')
-  const question = string(v.question, 'question')
-  const task = normalizeTask(v.task, question)
+  let question = string(v.question, 'question')
+  let task = normalizeTask(v.task, question)
+  let parameters
+  if (task.generation) {
+    const generated = generateTask(task, question, 1)
+    question = generated.front; task = generated.task; parameters = generated.parameters
+  }
   expect(!['short_text', 'long_text'].includes(task.kind) && task.answer?.kind !== 'formula', 'local task')
   expect(!check || task.kind !== 'true_false', 'independent check')
   const result = { id: id(v.id, seen, 'activity.id'), question, task, hint: string(v.hint, 'hint'),
     solution: string(v.solution, 'solution'), feedback: string(v.feedback, 'feedback') }
+  if (parameters) for (const field of ['hint', 'solution', 'feedback']) result[field] = substituteParameters(result[field], parameters)
   if (v.skillGroup !== undefined) result.skillGroup = string(v.skillGroup, 'skillGroup', 80)
   if (v.coding !== undefined) {
     expect(v.written === undefined, 'coding and written variants are separate activities')
@@ -192,7 +199,9 @@ export function normalizeReviewDraft(row, value) {
   const session = row.progress.reviewSession
   expect(session?.outcome === 'open', 'review draft')
   const goal = row.content.chapters.flatMap(c => c.objectives).find(g => g.id === session.queue[0])
+  expect(goal, 'review goal')
   const activity = [...goal.checks, ...(goal.reviewChecks ?? [])].find(a => a.id === session.activityId)
+  expect(activity, 'review activity')
   return draft(value, activity.task, true)
 }
 function practiceActivities(goals, passed) {
@@ -254,7 +263,9 @@ function reviewProgress(v, goals, passed) {
     const session = object(v.reviewSession, 'reviewSession')
     const queue = members(session.queue, passed, 'reviewSession.queue', 1, 3)
     const goal = goalById.get(queue[0])
-    const activity = [...goal.checks, ...(goal.reviewChecks ?? [])].find(a => a.id === session.activityId)
+    expect(goal, 'review goal')
+  const activity = [...goal.checks, ...(goal.reviewChecks ?? [])].find(a => a.id === session.activityId)
+  expect(activity, 'review activity')
     expect(activity && result.reviews?.some(r => r.objectiveId === goal.id && r.seen.includes(activity.id)), 'reviewSession.activity')
     expect(typeof session.assisted === 'boolean' && typeof session.retry === 'boolean', 'reviewSession flags')
     result.reviewSession = { queue, activityId: activity.id, draft: draft(session.draft, activity.task, true),
@@ -429,6 +440,7 @@ function progress(v, content) {
     return { objectiveId: goal.id, group: g.group }
   })
   if (v.codeValidations !== undefined) {
+    expect(Array.isArray(v.codeValidations), 'code validations')
     members(v.codeValidations.map(c => c?.activityId), [...writtenIds], 'code validation ids')
     result.codeValidations = v.codeValidations.map(c => ({ activityId: c.activityId,
       model: string(c.model, 'validation model', 400), fingerprint: string(c.fingerprint, 'validation fingerprint', 30000) }))

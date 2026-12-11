@@ -132,3 +132,23 @@ zusammen gespeichert. Bei einem Speicherfehler bleiben Bibliothek und Entwürfe 
 Die [Erstellungsvorlage](flashcard-prompt.md), der
 [Promptvergleich](prompt-quality/README.md) und der
 [Umsetzungsbericht](task-quality-validation.md) erläutern die Regeln und ihre Prüfung.
+
+## Zahlen, Toleranzen und generierte Aufgaben
+
+Punkt und Komma sind Dezimalzeichen: `3.141` und `3,141` bedeuten denselben Wert. `1.000` ist deshalb 1. Für Tausendergruppen eignen sich `1 000`, geschützte oder schmale geschützte Leerzeichen; vollständige deutsche Gruppen vor einem Dezimalkomma wie `1.234,5` werden ebenfalls erkannt. Weitere Eingaben: `50%`, `1 1/2`, `3·10^2` und `3e2`. Im Austauschformat möglichst ungegliederte Zahlen verwenden.
+
+Numerische Cloze-Lücken unterstützen `tolerance` als nichtnegativen Zahlenstring, z. B. `{"id":"n","kind":"number","answer":"1/3","tolerance":"0.001"}`. Ein leeres Editorfeld entfernt die Toleranz; dann wird exakt verglichen. Textlücken haben keine numerische Toleranz.
+
+Bruchantworten unterstützen `reduced:true`; dann muss die Eingabe ein vollständig gekürzter Bruch sein. Gleichwertige Dezimalzahlen reichen dafür nicht aus.
+
+Rechenaufgaben können `generation` enthalten, beispielsweise:
+
+```json
+{"kind":"calculation","answer":{"kind":"number","value":"0"},"generation":{"parameters":{"a":{"min":1,"max":20}},"answer":{"kind":"number","expression":"a/3"}}}
+```
+
+In der Frage steht der Parameter als `{a}`. Parameter sind ganzzahlig, auf −1.000.000 bis 1.000.000 begrenzt, mit höchstens zehn Namen. Antworten verwenden `expression` (number), `numerator`/`denominator` (fraction), `expressions` passend zu den Einheitenpaaren (quantity) oder `template` (formula). Die Berechnung verwendet die begrenzte Taschenrechner-Grammatik, kein JavaScript.
+
+Karten erhalten pro Versuch eine Instanz. Lernpfad-Aktivitäten werden einmal beim Installieren mit Seed 1 konkretisiert und bleiben für gespeicherte Entwürfe stabil. Die Validierung prüft 32 Seeds. Zur Laufzeit werden bis zu 20 Ziehungen versucht, danach bis zu 20 mit dem validierten Seed 1; dies ist keine vollständige Prüfung des Parameterraums. Zahlen werden auf zwölf signifikante Stellen gerundet. Die automatische absolute Toleranz beträgt `max(1e-9, abs(Ergebnis) * 5e-12)`; bei quantity gilt das Maximum aller Paare. Eine ausdrücklich angegebene Toleranz, auch `"0"`, ersetzt diese Vorgabe.
+
+Das Lernpfad-Schema akzeptiert Version 1 und 2; ausführbare `coding`-Aktivitäten benötigen Version 2. Die Laufzeitvalidierung prüft zusätzlich Beziehungen wie eindeutige IDs, passende Sprachdateien und Mindest-/Höchstwerte von Parameterbereichen.

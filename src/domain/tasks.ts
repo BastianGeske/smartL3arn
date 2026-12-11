@@ -57,7 +57,11 @@ export function initialResponse(task?: TaskDefinition): StudyResponse {
     case 'single_choice': case 'multiple_choice': return { kind: 'selection', ids: [] }
     case 'true_false': return { kind: 'boolean', value: null }
     case 'cloze': case 'matching': return { kind: 'fields', values: {} }
-    case 'ordering': return { kind: 'order', ids: shuffled(task.items.map(i => i.id)) }
+    case 'ordering': {
+      const ids = shuffled(task.items.map(i => i.id))
+      if (ids.length > 1 && ids.every((id, i) => id === task.correctOrder[i])) [ids[0], ids[1]] = [ids[1]!, ids[0]!]
+      return { kind: 'order', ids }
+    }
     default: return { kind: 'text', value: '' }
   }
 }
@@ -112,8 +116,8 @@ function looksLikeExpression(value: string): boolean {
 function textBlankEqual(actual: string, expected: string): boolean {
   const atom = expected.trim().normalize('NFKC')
   if (looksLikeExpression(expected) || (mathAtom.test(atom) && looksLikeExpression(actual))) {
-    const expression = (value: string) => value.trim().toLowerCase().normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '').replace(/−/g, '-').replace(/\s+/g, ' ')
+    const expression = (value: string) => value.trim().toLowerCase().normalize('NFKC')
+      .replace(/−/g, '-').replace(/\s+/g, ' ')
       .replace(/\s*([+*/=^_\\(){}[\]<>×÷≤≥-])\s*/g, '$1')
     return expression(actual) === expression(expected)
   }

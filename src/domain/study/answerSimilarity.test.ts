@@ -5,9 +5,9 @@ import {
 } from './answerSimilarity'
 
 describe('answer similarity', () => {
-  it('ignores casing, punctuation and diacritics', () => {
-    expect(normalizeAnswer('  Héllo, WORLD! ')).toBe('hello world')
-    expect(answerSimilarity('Héllo, world!', 'hello world')).toBe(1)
+  it('ignores casing and punctuation while preserving diacritics', () => {
+    expect(normalizeAnswer('  Héllo, WORLD! ')).toBe('héllo world')
+    expect(answerSimilarity('Héllo, world!', 'héllo world')).toBe(1)
   })
 
   it('returns zero for an omitted answer', () => {

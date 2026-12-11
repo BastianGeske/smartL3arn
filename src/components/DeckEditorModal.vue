@@ -20,14 +20,14 @@ const saveError = ref('')
 const input = ref<HTMLInputElement>()
 
 const editor = computed(() => ui.deckEditor)
-useDialogKeyboard(editor)
+const dialogRoot = ref<HTMLElement>()
+useDialogKeyboard(editor, dialogRoot)
 const existingDeck = computed(() => {
   const deckId = editor.value?.deckId
   return deckId ? library.deckById(deckId) : undefined
 })
 
 watch(editor, async (value) => {
-  document.body.classList.toggle('modal-open', Boolean(value))
   if (!value) return
   name.value = existingDeck.value?.name || ''
   coverId.value = existingDeck.value ? coverFor(existingDeck.value).id : defaultCover(library.decks.length)
@@ -78,7 +78,7 @@ async function save(): Promise<void> {
     @click.self="close"
     @keydown.esc="close"
   >
-    <div class="modal deck-editor-modal" tabindex="-1" :aria-busy="saving">
+    <div ref="dialogRoot" class="modal deck-editor-modal" tabindex="-1" :aria-busy="saving">
       <div class="modal-header">
         <h2 id="deck-modal-title">{{ existingDeck ? t('deck.edit') : t('deck.new') }}</h2>
         <button class="btn-icon" type="button" :disabled="saving" :aria-label="t('deck.closeEditor')" @click="close">

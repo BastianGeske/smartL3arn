@@ -1,3 +1,5 @@
+> Historischer Bericht vom Datum im Dateinamen; kein aktueller Status- oder Freigabenachweis.
+
 # Spacing und Aufgabentypen – 13. November 2026
 
 Geprüft wurden die beiden vom Nutzer benannten Screens vom 12. November,

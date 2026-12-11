@@ -11,7 +11,7 @@ it('restores focus after the background becomes interactive again', async () => 
   const trigger = document.getElementById('trigger')!
   trigger.focus()
   const open = ref(false)
-  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value)); return () => null } }), { attachTo: document.body })
+  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value), computed(() => document.querySelector<HTMLElement>('.modal-overlay .modal') ?? undefined)); return () => null } }), { attachTo: document.body })
   open.value = true
   let backgroundInert = true
   const originalFocus = trigger.focus.bind(trigger)
@@ -33,7 +33,7 @@ it('includes math fields and summaries but skips collapsed preview controls when
   const trigger = document.querySelector<HTMLElement>('#trigger')!
   trigger.focus()
   const open = ref(false)
-  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value)); return () => null } }), { attachTo: document.body })
+  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value), computed(() => document.querySelector<HTMLElement>('.modal-overlay .modal') ?? undefined)); return () => null } }), { attachTo: document.body })
   open.value = true
   const first = document.querySelector<HTMLElement>('#first')!, save = document.querySelector<HTMLElement>('#save')!
   first.focus()
@@ -58,7 +58,7 @@ it('returns focus to the import heading if the corrected card no longer has a re
   document.body.innerHTML = '<h2 id="import-quality-title" tabindex="-1">Import</h2><button id="resolved-card">Edit</button>'
   const open = ref(false)
   document.getElementById('resolved-card')!.focus()
-  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value)); return () => null } }), { attachTo: document.body })
+  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value), computed(() => document.querySelector<HTMLElement>('.modal-overlay .modal') ?? undefined)); return () => null } }), { attachTo: document.body })
   open.value = true
   document.getElementById('resolved-card')!.remove()
   open.value = false
@@ -70,7 +70,7 @@ it('keeps the native wrapping matching select in the dialog tab order', () => {
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
   document.body.innerHTML = '<div class="modal-overlay"><div class="modal"><button>First</button><span class="task-match-control"><select style="opacity:0"><option>A</option></select><span class="task-match-value">A</span></span><button>Last</button></div></div>'
   const open = ref(false)
-  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value)); return () => null } }), { attachTo: document.body })
+  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value), computed(() => document.querySelector<HTMLElement>('.modal-overlay .modal') ?? undefined)); return () => null } }), { attachTo: document.body })
   open.value = true
   const select = document.querySelector('select')!
   select.focus()
@@ -82,9 +82,22 @@ it('keeps the native wrapping matching select in the dialog tab order', () => {
 it('uses the import heading when a pointer-opened editor had no focused trigger', async () => {
   document.body.innerHTML = '<h2 id="import-quality-title" tabindex="-1">Import</h2>'
   const open = ref(false)
-  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value)); return () => null } }), { attachTo: document.body })
+  wrapper = mount(defineComponent({ setup() { useDialogKeyboard(computed(() => open.value), computed(() => document.querySelector<HTMLElement>('.modal-overlay .modal') ?? undefined)); return () => null } }), { attachTo: document.body })
   open.value = true
   open.value = false
   await import('vue').then(vue => vue.nextTick())
   expect(document.activeElement?.id).toBe('import-quality-title')
+})
+
+it('keeps scrolling locked until the last overlapping dialog unmounts', () => {
+  const Dialog = defineComponent({ setup() {
+    useDialogKeyboard(computed(() => true), ref<HTMLElement>())
+    return () => null
+  } })
+  const first = mount(Dialog), second = mount(Dialog)
+  expect(document.body.classList.contains('modal-open')).toBe(true)
+  first.unmount()
+  expect(document.body.classList.contains('modal-open')).toBe(true)
+  second.unmount()
+  expect(document.body.classList.contains('modal-open')).toBe(false)
 })

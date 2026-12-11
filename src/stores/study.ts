@@ -137,6 +137,8 @@ export const useStudyStore = defineStore('study', () => {
     if (!generationError.value) return
     index.value++
     if (phase.value === 'main' && index.value >= mainQueue.value.length && learningQueue.value.length) { phase.value = 'learning'; index.value = 0 }
+    const currentDeck = deck.value
+    if (currentDeck) advanceReady(currentQueue.value, index.value, id => practiceReady(currentDeck, id))
     flipped.value = false
   }
 

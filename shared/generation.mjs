@@ -1,3 +1,4 @@
+import { DOLLAR_MATH_SOURCE } from './math-notation.mjs'
 import { calculate, displayResult } from './calculator.mjs'
 export class GenerationError extends Error {}
 const reserved = new Set(['pi', 'e', 'sqrt', 'sin', 'cos', 'tan', 'ln', 'log', 'constructor', 'prototype'])
@@ -9,12 +10,12 @@ export function substituteParameters(text, parameters, formula = false) {
         throw new GenerationError('parameter')
       }
       const value = parameters[name]
-      const result = value < 0 ? `(${value})` : String(value)
+      const result = math && value < 0 ? `(${value})` : String(value)
       return math ? `{${result}}` : result
     })
   }
   if (formula) return replace(text, true)
-  const math = /\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|(?<!\\)\$\$[\s\S]*?\$\$|(?<![\\$])\$(?![\s$])[^\n$]+?\$(?!\$)/g
+  const math = new RegExp(String.raw`\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|` + DOLLAR_MATH_SOURCE, 'g')
   let result = '', start = 0
   for (const match of text.matchAll(math)) {
     result += replace(text.slice(start, match.index), false) + replace(match[0], true)
@@ -56,7 +57,9 @@ export function generateTask(task, front, seed) {
   if (!generation) return { task, front, parameters: {} }
   let state = seed >>> 0
   function random() { state = (state + 0x6D2B79F5) >>> 0; let x = state; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296 }
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    // The second pass uses the validated preview seed as a bounded fallback.
+    if (attempt === 20) state = 1
     const parameters = Object.create(null)
     for (const name of Object.keys(generation.parameters).sort()) {
       const { min, max } = generation.parameters[name]
@@ -65,13 +68,16 @@ export function generateTask(task, front, seed) {
     try {
       const a = generation.answer
       const number = expression => calculate(expression, 'DEG', parameters)
+      const defaultTolerance = expressions => String(Math.max(1e-9, ...expressions.map(expression => Math.abs(number(expression)) * 5e-12)))
       const formatted = expression => displayResult(number(expression)).replace('.', ',')
       let answer
-      if (a.kind === 'number') answer = { ...task.answer, value: formatted(a.expression), tolerance: task.answer.tolerance ?? '0,000000001' }
-      else if (a.kind === 'quantity') answer = { ...task.answer, pairs: task.answer.pairs.map((p, i) => ({ ...p, value: formatted(a.expressions[i]) })), tolerance: task.answer.tolerance ?? '0,000000001' }
+      if (a.kind === 'number') answer = { ...task.answer, value: formatted(a.expression), tolerance: task.answer.tolerance ?? defaultTolerance([a.expression]) }
+      else if (a.kind === 'quantity') answer = { ...task.answer, pairs: task.answer.pairs.map((p, i) => ({ ...p, value: formatted(a.expressions[i]) })), tolerance: task.answer.tolerance ?? defaultTolerance(a.expressions) }
       else if (a.kind === 'formula') answer = { ...task.answer, value: substituteParameters(a.template, parameters, true) }
       else {
         let n = number(a.numerator), d = number(a.denominator)
+        const integer = value => Math.abs(value - Math.round(value)) <= 4 * Number.EPSILON * Math.max(1, Math.abs(value)) ? Math.round(value) : value
+        n = integer(n); d = integer(d)
         if (!Number.isSafeInteger(n) || !Number.isSafeInteger(d) || d === 0) throw new GenerationError('fraction')
         if (task.answer.reduced) {
           let x = Math.abs(n), y = Math.abs(d)

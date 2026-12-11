@@ -83,7 +83,7 @@ function addItem() {
       <div v-for="(gap, i) in task.gaps" :key="i" class="task-gap-config">
         <div class="task-edit-row"><input v-model="gap.id" class="input" :aria-label="`${t('task.gapId')} ${i + 1}`" :placeholder="t('task.gapId')" maxlength="128" /><select v-model="gap.kind" @change="delete gap.tolerance" class="select" :aria-label="t('task.answerFormat')"><option value="text">{{ t('task.type.short_text') }}</option><option value="number">{{ t('task.format.number') }}</option></select><button class="btn btn-quiet" type="button" :disabled="task.gaps.length <= 1" :aria-label="t('task.remove')" @click="task.gaps.splice(i, 1)"><AppIcon name="x" :size="18" /></button></div>
         <input v-model="gap.answer" class="input" :aria-label="`${t('task.correctOption')} ${gap.id}`" :placeholder="t('task.correctOption')" maxlength="4000" />
-        <label v-if="gap.kind === 'number'">{{ t('task.tolerance') }}<input v-model="gap.tolerance" class="input" inputmode="decimal" placeholder="0" /></label>
+        <label v-if="gap.kind === 'number'">{{ t('task.tolerance') }}<input :value="gap.tolerance || ''" @input="gap.tolerance = ($event.target as HTMLInputElement).value || undefined" class="input" inputmode="decimal" placeholder="0" /></label>
         <textarea class="textarea" rows="2" :value="(gap.alternatives || []).join('\n')" :aria-label="`${t('task.alternatives')} ${gap.id}`" :placeholder="t('task.alternatives')" @input="gap.alternatives = ($event.target as HTMLTextAreaElement).value.split('\n')" />
       </div><button class="btn btn-secondary btn-sm" type="button" :disabled="task.gaps.length >= 50" @click="addGap">{{ t('task.addGap') }}</button>
     </template>

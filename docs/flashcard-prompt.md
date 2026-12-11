@@ -1,6 +1,6 @@
 # Promptvorlage für smartL3arn
 
-Stand: 30. November 2026, mit dem aktuellen Import und den Aufgabentypen im
+Stand: 11. Dezember 2026, mit dem aktuellen Import und den Aufgabentypen im
 Quellcode abgeglichen. Platzhalter ersetzen und den gesamten Textblock kopieren.
 Die erzeugte Antwort als UTF-8-Datei mit der Endung `.json` speichern und auf der
 Startseite über **JSON importieren** einlesen.
@@ -208,7 +208,7 @@ TECHNISCHE REGELN
   rechnet Einheiten lokal nicht automatisch um. Groß-/Kleinschreibung beachten.
   Beschränke die erlaubten Einheiten in front auf die hinterlegten Varianten.
 - Textlücken akzeptieren normalisierte Antworten und hinterlegte alternatives,
-  keine frei interpretierten Synonyme. Zahlenlücken werden exakt verglichen.
+  keine frei interpretierten Synonyme. Zahlenlücken unterstützen eine optionale nichtnegative absolute `tolerance`; ohne sie wird exakt verglichen.
 - Mathematik in front, back und explanation mit LaTeX-Begrenzern schreiben:
   im JSON etwa "Berechne \\(2+2\\).". Keine Dollar-Begrenzer verwenden.
   In answer.value für formula und solutionSteps mit kind math nur reines LaTeX.
@@ -255,3 +255,5 @@ Typdaten; CSV und TXT liefern beim erneuten Import nur Textkarten.
 
 Die Umsetzung der Qualitätsregeln und die geplanten App-Hinweise stehen im
 [Umsetzungsplan für Aufgabenqualität](task-quality-implementation.md).
+
+Optionale Erweiterungen (nur bei passendem Quellmaterial): `generation` für parametrisierte Rechenaufgaben und `reduced:true` für vollständig gekürzte Bruchantworten; Details und Zahlen-Notationen stehen in `docs/task-types.md`. Punkt und Komma sind gleichwertige Dezimalzeichen.

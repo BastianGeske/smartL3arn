@@ -1,6 +1,5 @@
-import { criterionResults } from '../../shared/rubric.mjs'
+import { validCriteria, criterionResults } from '../../shared/rubric.mjs'
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { buildEvaluationRequest } from '../../shared/ai-request.mjs'
 
 type AiBridge = Pick<NonNullable<Window['smartL3arn']>,
   'evaluateCriteria' | 'getAiStatus' | 'testOpenRouterConnection' | 'saveOpenRouterKey' | 'removeOpenRouterKey' | 'restoreBuildKey' | 'evaluateAnswer' | 'getApiUsage' | 'getAiDiagnostics'>
@@ -14,17 +13,11 @@ const nativeAi = registerPlugin<{
   saveOpenRouterKey: (options: { apiKey: string }) => ReturnType<AiBridge['saveOpenRouterKey']>
   removeOpenRouterKey: AiBridge['removeOpenRouterKey']
   restoreBuildKey: NonNullable<AiBridge['restoreBuildKey']>
-  evaluateCriteria: (input: Parameters<NonNullable<AiBridge['evaluateCriteria']>>[0] & { request?: Record<string, unknown> }) => Promise<{ ok: boolean; reason?: string; body?: ProviderBody }>
-  evaluateAnswer: (input: Parameters<AiBridge['evaluateAnswer']>[0] & { request?: Record<string, unknown> }) => Promise<{ ok: boolean; reason?: string; body?: ProviderBody }>
+  evaluateCriteria: (input: Parameters<NonNullable<AiBridge['evaluateCriteria']>>[0]) => Promise<{ ok: boolean; reason?: string; body?: ProviderBody }>
+  evaluateAnswer: (input: Parameters<AiBridge['evaluateAnswer']>[0]) => Promise<{ ok: boolean; reason?: string; body?: ProviderBody }>
 }>('NativeAi')
 
 const verdicts = ['correct', 'mostly_correct', 'partially_correct', 'incorrect']
-async function androidRequest(input: object) {
-  if (Capacitor.getPlatform() !== 'android') return {}
-  const status = await nativeAi.getAiStatus()
-  return { request: buildEvaluationRequest(input, status.model ?? 'openrouter/free').body }
-}
-
 const mobileAi: AiBridge = {
   getAiStatus: () => nativeAi.getAiStatus(),
   testOpenRouterConnection: () => nativeAi.testOpenRouterConnection(),
@@ -34,9 +27,8 @@ const mobileAi: AiBridge = {
   removeOpenRouterKey: () => nativeAi.removeOpenRouterKey(),
   restoreBuildKey: () => nativeAi.restoreBuildKey(),
   async evaluateCriteria(input) {
-    let request
-    try { request = await androidRequest({ ...input, evaluationScope: 'criteria' }) } catch { return { ok: false, reason: 'invalid-input' } }
-    const response = await nativeAi.evaluateCriteria({ ...input, ...request })
+    if (!input || !validCriteria(input.criteria)) return { ok: false, reason: 'invalid-input' }
+    const response = await nativeAi.evaluateCriteria(input)
     if (!response.ok) return { ok: false, reason: response.reason }
     try {
       const criteria = criterionResults(JSON.parse(response.body?.choices?.[0]?.message?.content ?? '').criteria, input.criteria)
@@ -52,9 +44,7 @@ const mobileAi: AiBridge = {
     if (!['answer', 'working', 'answer_and_working'].includes(scope)) return { ok: false, reason: 'invalid-input' }
     if (scope !== 'answer' && (typeof input.referenceWorking !== 'string' || input.referenceWorking.length > 4000
       || typeof input.userWorking !== 'string' || !input.userWorking.trim() || input.userWorking.length > 4000)) return { ok: false, reason: 'invalid-input' }
-    let request
-    try { request = await androidRequest(input) } catch { return { ok: false, reason: 'invalid-input' } }
-    const response = await nativeAi.evaluateAnswer({ ...input, ...request })
+    const response = await nativeAi.evaluateAnswer(input)
     if (!response.ok) return { ok: false, reason: response.reason || 'unavailable' }
     try {
       const parsed = JSON.parse(response.body?.choices?.[0]?.message?.content ?? '')

@@ -46,12 +46,9 @@ function dbLoad() {
 async function dbSave(data) {
   const validator = await validation;
   const raw = JSON.stringify(validator.normalizeAppData(data, localToday()));
-  validator.checkDataSize(raw);
+  validator.checkDataSize(raw, validator.MAX_SNAPSHOT_BYTES);
   const target = getDbPath();
-  const temporary = `${target}.tmp`;
-  await fs.promises.mkdir(path.dirname(target), { recursive: true });
-  await fs.promises.writeFile(temporary, raw, { encoding: 'utf8', mode: 0o600 });
-  await fs.promises.rename(temporary, target);
+  await require('./electron/atomic-file.cjs').atomicWrite(target, raw);
 }
 
 handle('db:load', () => dbLoad());
@@ -173,6 +170,7 @@ handle('ai:usage', async () => ({
 
 handle('ai:diagnostics', () => getDiagnosticStore().snapshot());
 
+let reserveAiRequest;
 let activeEvaluations = 0;
 handle('ai:evaluate', async (_event, input) => {
   if (activeEvaluations >= 2) return { ok: false, reason: 'rate-limit' };
@@ -188,6 +186,10 @@ handle('ai:evaluate', async (_event, input) => {
       await recordDiagnostic({ event: 'evaluation-skipped', reason: 'not-configured', model: resolver.model });
       return { ok: false, reason: 'not-configured' };
     }
+    const { buildEvaluationRequest } = await import('./shared/ai-request.mjs');
+    buildEvaluationRequest(input, resolver.model);
+    reserveAiRequest ??= require('./electron/ai-limits.cjs').createAiLimits(path.join(app.getPath('userData'), 'ai-limits.json'));
+    if (!(await reserveAiRequest())) return { ok: false, reason: 'rate-limit' };
     attempted = true;
     const result = await getOpenRouterClient().evaluate(apiKey, input, (body) => {
       responseMetadata = body;

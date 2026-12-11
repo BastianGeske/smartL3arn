@@ -48,7 +48,7 @@ export function formatDateLabel(
 export function calcStreak(sessions: StudySession[] = [], today = todayStr()): number {
   const sessionDates = new Set(sessions.map((session) => session.date).filter(Boolean))
   let streak = 0
-  let expected = today
+  let expected = sessionDates.has(today) ? today : addDaysToIsoDate(today, -1)
   while (sessionDates.has(expected)) {
     streak += 1
     expected = addDaysToIsoDate(expected, -1)

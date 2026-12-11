@@ -18,13 +18,11 @@ export function buildStandardQueue(
   const cards = deck.cards.filter(card => practiceReady(deck, card.id))
   const overdue = cards
     .filter((card) => isDue(card, today) && card.dueDate && card.dueDate < today)
-    .sort((a, b) => (b.difficulty || 5) - (a.difficulty || 5))
     .map((card) => card.id)
   shuffleInPlace(overdue, random)
 
   const dueToday = cards
     .filter((card) => isDue(card, today) && (!card.dueDate || card.dueDate === today))
-    .sort((a, b) => (b.difficulty || 5) - (a.difficulty || 5))
     .map((card) => card.id)
   shuffleInPlace(dueToday, random)
 

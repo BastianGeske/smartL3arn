@@ -181,3 +181,14 @@ describe('criterion-based free text', () => {
     expect(gradeWritten(row, attemptKey(row), correct, all, 'test/model').passed).toContain('wechsel')
   })
 })
+
+it('instantiates generated activities and feedback once on installation', () => {
+  const source = structuredClone(example)
+  Object.assign(source.chapters[0]!.objectives[0]!.practice, {
+    question: 'Berechne {a}+1', hint: 'Nutze {a}', solution: '{a}+1', feedback: 'Parameter {a}',
+    task: { kind: 'calculation', answer: { kind: 'number', value: '0' }, generation: { parameters: { a: { min: 3, max: 3 } }, answer: { kind: 'number', expression: 'a+1' } } },
+  })
+  const result = normalizePath(source)
+  expect(result.chapters[0]!.objectives[0]!.practice).toMatchObject({ question: 'Berechne 3+1', hint: 'Nutze 3', solution: '3+1', feedback: 'Parameter 3', task: { answer: { value: '4' } } })
+  expect(normalizePath(result)).toEqual(result)
+})

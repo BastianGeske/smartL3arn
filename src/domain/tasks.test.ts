@@ -88,7 +88,7 @@ describe('typed tasks', () => {
     expect(numericEqual('1e-3', '0,001')).toBe(true)
   })
   it.each([
-    ['1.000', '1000'], ['1.234.567,89', '1234567.89'], ['-1.000,5', '-1000.5'],
+    ['1.000', '1'], ['3.141', '3,141'], ['1 000', '1000'], ['1\u00a0000', '1000'], ['1\u202f000,5', '1000.5'], ['1.234.567,89', '1234567.89'], ['-1.000,5', '-1000.5'],
     ['0.333', '0,333'], ['0.001', '1e-3'], ['3.14', '3,14'],
     ['50%', '1/2'], ['-12,5%', '-1/8'], ['1 1/2', '1.5'], ['-1 1/2', '-1.5'],
     ['3·10^2', '300'], ['2,5·10^-3', '0.0025'], ['1/2%', '0.005'],
@@ -207,3 +207,9 @@ describe('typed tasks', () => {
   task.solutionSteps[1]!.value = 'yy'
   expect(calculationAiError(task)).toBe('task.aiReferenceWorkingTooLong')
  })
+
+it('keeps statistics when repairing duplicate imported card IDs', () => {
+  const deck = normalizeAppData({ decks: [{ name: 'D', cards: [{ id: 'same', front: 'Q', back: 'A' }, { id: 'same', front: 'Q2', back: 'A2' }], cardStats: { same: { reviews: 7, again: 1, hard: 2 } } }] }, '2026-12-11').decks[0]!
+  expect(deck.cards[0]!.id).not.toBe(deck.cards[1]!.id)
+  for (const card of deck.cards) expect(deck.cardStats?.[card.id]?.reviews).toBe(7)
+})

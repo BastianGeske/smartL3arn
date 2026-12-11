@@ -15,7 +15,7 @@ import { useUiStore } from '../stores/ui'
 import { getAiBridge } from '../services/ai'
 import { Capacitor } from '@capacitor/core'
 
-const { t, formatNumber } = useI18n()
+const { t, formatNumber, locale } = useI18n()
 
 const router = useRouter()
 const library = useLibraryStore()
@@ -49,7 +49,7 @@ const aiUnavailable = computed(() => settings.smartConfig.evaluationMode === 'op
 const planHint = computed(() => {
   const { count, hasCore, nextPracticeAt } = smart.availability
   if (count) return t(hasCore ? 'smart.scheduled' : 'smart.practiceRound')
-  if (nextPracticeAt) return t('study.availableAfter', { time: new Date(nextPracticeAt).toLocaleString() })
+  if (nextPracticeAt) return t('study.availableAfter', { time: new Date(nextPracticeAt).toLocaleString(locale.value) })
   return t('smart.chooseBegin')
 })
 const deckCounts = computed(() => new Map(library.decks.map(deck => {

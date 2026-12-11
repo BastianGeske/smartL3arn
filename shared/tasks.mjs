@@ -73,7 +73,10 @@ export function normalizeTask(value, front) {
         try {
           task.generation = normalizeGeneration(value.generation, task.answer)
           const preview = generateTask(task, front, 1)
-          task.answer = preview.task.answer
+          // Validate several deterministic draws without persisting an instance tolerance.
+          for (let seed = 0; seed < 32; seed++) generateTask(task, front, seed)
+          task.answer = { ...preview.task.answer }
+          if (value.answer.tolerance === undefined) delete task.answer.tolerance
         } catch { fail('invalidMath') }
       }
       break
@@ -157,7 +160,7 @@ export function parseNumeric(value) {
   let source = value.trim().replace(/−/g, '-')
   const percent = source.endsWith('%')
   if (percent) source = source.slice(0, -1).trim()
-  const scientific = /^(.+?)\s*·\s*10\^([+-]?\d{1,4})$/.exec(source)
+  const scientific = /^(.+?)\s*[·×x*]\s*10\^([+-]?\d{1,4})$/.exec(source)
   if (scientific) source = `${scientific[1].trim()}e${scientific[2]}`
   const mixed = /^([+-]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(source)
   if (mixed) {
@@ -167,8 +170,9 @@ export function parseNumeric(value) {
     return { numerator, denominator: denominator * (percent ? 100n : 1n) }
   }
   if (/[.,](?:[eE][+-]?\d+)?$/.test(source)) return null
-  // Only complete German groups with a nonzero leading group are thousands.
-  source = source.replace(/^([+-]?[1-9]\d{0,2}(?:\.\d{3})+)(?=,|[eE]|$)/, group => group.replace(/\./g, ''))
+  // A single dot or comma is always decimal. Grouping must be unambiguous.
+  source = source.replace(/^([+-]?[1-9]\d{0,2}(?:\.\d{3})+)(?=,)/, group => group.replace(/\./g, ''))
+  source = source.replace(/^([+-]?[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+)(?=[.,]|[eE]|$)/, group => group.replace(/[ \u00a0\u202f]/g, ''))
   const fraction = /^([+-]?\d+)\s*\/\s*([+-]?\d+)$/.exec(source)
   if (fraction) {
     if (fractionValue(fraction[1], fraction[2]) === null) return null

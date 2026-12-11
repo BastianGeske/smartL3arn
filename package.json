@@ -35,7 +35,10 @@
     "test:quality:ui": "electron scripts/check-task-quality-electron.cjs",
     "coding:prepare": "node scripts/prepare-coding-runtime.mjs",
     "test:coding:runtime": "electron scripts/check-coding-runtime.cjs",
-    "test:coding:ui": "electron scripts/check-coding-ui.cjs"
+    "test:coding:ui": "electron scripts/check-coding-ui.cjs",
+    "release:check": "node scripts/sync-versions.cjs --check && node scripts/check-coding-assets.mjs && node scripts/check-release.cjs",
+    "release:ios": "npm run cap:sync && npm run release:check && cap open ios",
+    "release:android": "npm run cap:sync:android && npm run release:check && cap open android"
   },
   "build": {
     "appId": "com.smartl3arn.app",

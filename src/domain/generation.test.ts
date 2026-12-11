@@ -37,7 +37,7 @@ describe('parameter generation', () => {
     expect(() => normalizeGeneration({ ...template.generation, parameters: { sin: { min: 1, max: 2 } } }, template.answer)).toThrow()
   })
   it('groups negatives and preserves cloze markers', () => {
-    expect(substituteParameters('{a}^2 {{a}}', { a: -2 })).toBe('(-2)^2 {{a}}')
+    expect(substituteParameters('{a}^2 {{a}}', { a: -2 })).toBe('-2^2 {{a}}')
     expect(substituteParameters('\\frac{a}{b}+\\text{cm}', { a: 12, b: -3 }, true)).toBe('\\frac{12}{(-3)}+\\text{cm}')
     expect(substituteParameters('Rechne \\(\\frac{a}{b}\\)', { a: 12, b: 3 })).toBe('Rechne \\(\\frac{12}{3}\\)')
   })
@@ -50,7 +50,7 @@ describe('parameter generation', () => {
     ]
     const answers = definitions.map(d => { const task = normalizeTask(d, '{a}'); if (task.kind !== 'calculation') throw Error(); return generateTask(task, '{a}', 0).task.answer })
     expect(answers[0]).toMatchObject({ numerator: '-1', denominator: '2' })
-    expect(answers[1]).toMatchObject({ pairs: [{ value: '0,002', unit: 'm' }], tolerance: '0,000000001' })
+    expect(answers[1]).toMatchObject({ pairs: [{ value: '0,002', unit: 'm' }], tolerance: '1e-9' })
     expect(answers[2]).toMatchObject({ value: '{2}x' })
     expect(normalizeTask({ ...template, answer: { kind: 'number', value: '0', tolerance: '0' } }, '').kind).toBe('calculation')
   })
@@ -76,4 +76,16 @@ describe('parameter generation', () => {
     expect(source.value?.front).toBe('{a}+{b}')
     expect(source.value?.task?.kind === 'calculation' && source.value.task.generation).toBeTruthy()
   })
+})
+
+it('accepts unrounded large results within the generated rounding bound and preserves explicit tolerance', () => {
+  const definition = { kind: 'calculation', answer: { kind: 'number', value: '0' }, generation: { parameters: { a: { min: 999999, max: 999999 } }, answer: { kind: 'number', expression: 'a^3/7' } } } as const
+  const task = normalizeTask(definition, '{a}')
+  if (task.kind !== 'calculation') throw Error()
+  const generated = generateTask(task, '{a}', 99).task.answer
+  if (generated.kind !== 'number') throw Error()
+  expect(numericEqual(String(999999 ** 3 / 7), generated.value, generated.tolerance)).toBe(true)
+  const exact = normalizeTask({ ...definition, answer: { ...definition.answer, tolerance: '0' } }, '{a}')
+  if (exact.kind !== 'calculation') throw Error()
+  expect(generateTask(exact, '{a}', 99).task.answer).toHaveProperty('tolerance', '0')
 })

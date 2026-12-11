@@ -8,6 +8,10 @@ const nonEmpty = value => typeof value === 'string' ? value.trim() : ''
 
 async function embedIosOpenRouterConfig({ projectDir, resourcesDir, configuration, env = process.env }) {
   const target = path.join(resourcesDir, 'openrouter-private-build.json')
+  if (env.SMARTL3ARN_EMBED_OPENROUTER_KEY !== '1') {
+    await fs.rm(target, { force: true })
+    return { configured: false }
+  }
   let fileEnv = {}
   try {
     fileEnv = parseEnv(await fs.readFile(path.join(projectDir, '.env'), 'utf8'))
