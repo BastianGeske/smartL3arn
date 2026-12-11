@@ -749,6 +749,7 @@ export const de = {
   "task.received": "Deine Antwort",
   "study.selfCompare": "Vergleiche die Kernaussagen mit der Musterlösung und bewerte deinen Abruf.",
   "study.availableAfter": "Erneutes Üben möglich ab: {time}",
+  "study.recommended": "Empfohlen",
   "study.ratingHelp": "Nochmal: nicht erinnert · Schwer: richtig mit Mühe · Gut: richtig erinnert · Leicht: mühelos erinnert",
   "smart.mixHint": "Wähle mindestens zwei Stapel, um sie abzuwechseln.",
   "study.practiceNote": "Zusätzliches Üben: Deine geplanten Wiederholungstermine bleiben erhalten.",

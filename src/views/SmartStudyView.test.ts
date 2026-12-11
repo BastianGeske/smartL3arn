@@ -50,7 +50,7 @@ async function mountView() {
     { path: '/smart/session', component: SmartStudyView },
   ] })
   await router.push('/smart/session')
-  wrapper = mount(SmartStudyView, { global: {
+  wrapper = mount(SmartStudyView, { attachTo: document.body, global: {
     plugins: [pinia, router],
     stubs: {
       AppIcon: true, StudyHeader: true, StudyCardBody: true, StudyRatingButtons: true,
@@ -205,4 +205,66 @@ it.each(['draft', 'reviewed'] as const)('resets a paused %s response after a sam
   expect(smart.session).toMatchObject({ phase: 'asking', response: { kind: 'order' }, typedAnswer: '', evaluation: null })
   expect(smart.currentCard!.id).toBe(card.id)
   expect(wrapper!.findAll('.task-ordering li')).toHaveLength(2)
+})
+
+async function showResult(verdict: 'correct' | 'incorrect', elaboration = '') {
+  const settings = useSettingsStore()
+  settings.smartConfig.techniques.typeRecall = true
+  settings.smartConfig.techniques.whyPrompt = true
+  await smart.start()
+  await mountView()
+  smart.session!.typedAnswer = 'Meine eingereichte Antwort'
+  smart.session!.elaboration = elaboration
+  smart.session!.evaluation = { source: 'openrouter', verdict, feedback: 'Ein konkreter Vergleich mit der Musterantwort.' }
+  smart.session!.phase = 'reviewing'
+  await flushPromises()
+}
+
+it('orders the result as question, verdict, comparison, feedback, explanation and ratings', async () => {
+  await showResult('incorrect')
+  const result = wrapper!.get('.smart-result')
+  const classes = result.element.children
+  const position = (selector: string) => Array.from(classes).indexOf(result.get(selector).element)
+  const order = ['.smart-result-question', '.smart-result-verdict', '.smart-result-comparison', '.smart-result-feedback', '.smart-why', '.smart-rating-buttons'].map(position)
+  expect(order).toEqual([...order].sort((a,b) => a-b))
+  expect(result.get('.smart-result-verdict h2').text()).toContain(t('verdict.incorrect'))
+  expect(result.get('.smart-result-answer').text()).toContain(t('smart.yourAnswer'))
+  expect(result.get('.smart-result-answer').findComponent({ name: 'MathContent' }).props('text')).toBe('Meine eingereichte Antwort')
+  expect(result.get('.smart-card-back').findComponent({ name: 'StudyCardBody' }).props('side')).toBe('answer')
+  expect(result.get('.smart-card-back').attributes('tabindex')).toBe('-1')
+  expect(result.get('.smart-result-verdict h2').attributes('tabindex')).toBe('-1')
+  expect(document.activeElement).toBe(result.get('.smart-result-verdict h2').element)
+  expect(result.get('details.smart-why').attributes('open')).toBeUndefined()
+  expect(smart.session!.sessionStats.reviewed).toBe(0)
+})
+
+it('opens an existing explanation, and keeps it open while clearing the input', async () => {
+  await showResult('correct', 'Meine Begründung')
+  expect(wrapper!.get('details.smart-why').attributes('open')).toBeDefined()
+  await wrapper!.get('#smart-why-input').setValue('')
+  expect(wrapper!.get('details.smart-why').attributes('open')).toBeDefined()
+})
+
+it.each([['incorrect', 0], ['correct', 2]] as const)('only recommends a rating for %s without applying it', async (verdict, recommended) => {
+  await showResult(verdict)
+  expect(wrapper!.findComponent({ name:'StudyRatingButtons' }).props('recommendedRating')).toBe(recommended)
+  expect(smart.session!.sessionStats.reviewed).toBe(0)
+})
+
+it('keeps numeric shortcuts and ignores them while editing an explanation', async () => {
+  await showResult('incorrect')
+  const rate = vi.spyOn(smart, 'rate').mockResolvedValue()
+  await wrapper!.get('#smart-why-input').trigger('keydown', { key: '2' })
+  expect(rate).not.toHaveBeenCalled()
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key:'3', bubbles:true }))
+  await flushPromises()
+  expect(rate).toHaveBeenCalledWith(2)
+})
+
+it('focuses the compact question when revealing without an automatic verdict', async () => {
+  await smart.start()
+  await mountView()
+  smart.reveal()
+  await flushPromises()
+  expect(document.activeElement).toBe(wrapper!.get('.smart-result-question').element)
 })

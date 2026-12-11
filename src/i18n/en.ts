@@ -746,6 +746,7 @@ export const en = {
   "task.received": "Your answer",
   "study.selfCompare": "Compare the key points with the reference answer and rate your recall.",
   "study.availableAfter": "Practice available again after: {time}",
+  "study.recommended": "Recommended",
   "study.ratingHelp": "Again: not recalled · Hard: correct with effort · Good: recalled correctly · Easy: effortless recall",
   "smart.mixHint": "Select at least two decks to alternate between them.",
   "study.practiceNote": "Extra practice: your scheduled review dates stay the same.",

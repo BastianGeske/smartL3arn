@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n, type TranslationKey } from '../i18n'
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import StudyCardBody from '../components/StudyCardBody.vue'
@@ -83,6 +83,20 @@ const usesAI = computed(() => {
   const task = smart.currentCard?.task
   return !task || ['short_text', 'long_text', 'calculation'].includes(task.kind)
 })
+const resultHeading = ref<HTMLElement>()
+const resultQuestion = ref<HTMLElement>()
+const whyOpen = ref(false)
+const recommendedRating = computed<Rating | undefined>(() => {
+  const verdict = smart.session?.evaluation?.verdict
+  return verdict === 'incorrect' ? 0 : verdict === 'correct' ? 2 : verdict ? 1 : undefined
+})
+const verdictIcon = computed(() => feedbackBand.value?.band === 'perfect' ? 'check-circle-2' : feedbackBand.value?.band === 'wrong' ? 'x' : 'alert-circle')
+watch(() => [smart.session?.phase, smart.currentCard?.id, smart.session?.index], async ([phase]) => {
+  if (phase === 'reviewing') {
+    whyOpen.value = !!smart.session?.elaboration.trim()
+    await nextTick(); (resultHeading.value || resultQuestion.value)?.focus({ preventScroll: true })
+  }
+}, { immediate: true })
 const answerDisplay = computed(() => smart.currentCard?.task?.kind === 'calculation' && smart.currentCard.task.answer.kind === 'formula' && smart.session?.typedAnswer ? `\\(${smart.session.typedAnswer}\\)` : smart.session?.typedAnswer || '')
 
 onMounted(async () => {
@@ -329,43 +343,42 @@ async function exit(): Promise<void> {
         </template>
 
         <template v-else>
-          <div class="smart-card-pair">
-            <section class="smart-card-block smart-card-front compact" tabindex="-1" :aria-label="t('study.question')">
-              <SmartCardMeta
-                :deck-name="smart.currentDeck.name"
-                :ai="usesAI"
-                :mode-label="t('smart.reviewAnswer')"
-              />
+          <div class="smart-result">
+            <section ref="resultQuestion" class="smart-card-block smart-card-front compact smart-result-question" tabindex="-1" :aria-label="t('study.question')">
+              <span class="smart-deck-tag"><AppIcon name="book-open" :size="14" />{{ smart.currentDeck.name }}</span>
               <StudyCardBody :card="smart.currentCard" side="question" interactive />
             </section>
-            <section class="smart-card-block smart-card-back" tabindex="-1" :aria-label="t('study.answer')">
-              <StudyCardBody :card="smart.currentCard" side="answer" :label="t('smart.correctAnswer')" />
-            </section>
-          </div>
 
-          <div
-            v-if="settings.smartConfig.techniques.typeRecall && feedbackBand && smart.session.evaluation"
-            class="smart-feedback"
-            :class="`smart-feedback-${feedbackBand.band}`"
-          >
-            <div class="smart-feedback-score">
-              <span>{{ t(`verdict.${feedbackBand.verdict}`) }}</span>
-              <strong>{{ t(smart.session.evaluation.source === 'local' ? 'task.localChecked' : 'smart.aiReview') }}</strong>
-            </div>
-            <div v-if="smart.session.evaluation.source === 'openrouter'" class="smart-feedback-row">
-              <span class="smart-feedback-label">{{ t('smart.feedback') }}</span>
-              <span class="smart-feedback-text">{{ smart.session.evaluation.feedback }}</span>
-            </div>
-            <div v-if="!smart.session.evaluation.parts?.length" class="smart-feedback-row">
-              <span class="smart-feedback-label">{{ t('smart.youWrote') }}</span>
-              <span class="smart-feedback-text">
-                <MathContent v-if="smart.session.typedAnswer" :text="answerDisplay" />
+            <section v-if="settings.smartConfig.techniques.typeRecall && feedbackBand && smart.session.evaluation"
+              class="smart-feedback smart-result-verdict" :class="`smart-feedback-${feedbackBand.band}`" aria-live="polite">
+              <h2 ref="resultHeading" tabindex="-1"><AppIcon :name="verdictIcon" :size="22" />{{ t(`verdict.${feedbackBand.verdict}`) }}</h2>
+              <span class="evaluation-mode-badge" :class="{ 'is-ai': smart.session.evaluation.source === 'openrouter' }">{{ t(smart.session.evaluation.source === 'openrouter' ? 'smart.aiReview' : 'task.localChecked') }}</span>
+            </section>
+            <section v-else-if="settings.smartConfig.techniques.typeRecall && smart.session.selfAssessment" class="smart-feedback task-self-assessment">
+              <h2 ref="resultHeading" tabindex="-1">{{ t('task.selfAssessment') }}</h2><p>{{ t('study.selfCompare') }}</p>
+            </section>
+
+            <div class="smart-result-comparison" :class="{ 'has-answer': settings.smartConfig.techniques.typeRecall }">
+              <section v-if="settings.smartConfig.techniques.typeRecall" class="smart-card-block smart-result-answer" :aria-label="t('smart.yourAnswer')">
+                <h3 class="card-side-label">{{ t('smart.yourAnswer') }}</h3>
+                <ul v-if="smart.session.evaluation?.parts?.length" class="task-part-feedback">
+                  <li v-for="(part, i) in smart.session.evaluation.parts" :key="i" :class="part.correct ? 'is-correct' : 'is-incorrect'">
+                    <span>{{ part.correct ? '✓' : '✗' }} <MathContent :text="part.label" /></span>
+                    <MathContent :text="part.actual || '—'" />
+                  </li>
+                </ul>
+                <MathContent v-else-if="smart.session.typedAnswer" :text="answerDisplay" />
                 <em v-else class="muted">{{ t('smart.skipped') }}</em>
-              </span>
+              </section>
+              <section class="smart-card-block smart-card-back" :class="{ 'smart-result-formula': smart.currentCard.task?.kind === 'calculation' && smart.currentCard.task.answer.kind === 'formula' }" tabindex="-1" :aria-label="t('study.answer')">
+                <StudyCardBody :card="smart.currentCard" side="answer" :label="t('smart.correctAnswer')" />
+              </section>
             </div>
-            <template v-if="smart.session.evaluation.parts?.length"><p>{{ smart.session.evaluation.feedback }}</p><ul class="task-part-feedback"><li v-for="(part, i) in smart.session.evaluation.parts" :key="i" :class="part.correct ? 'is-correct' : 'is-incorrect'"><span>{{ part.correct ? '✓' : '✗' }} <MathContent :text="part.label" /></span><span>{{ t('task.received') }}: <MathContent :text="part.actual || '—'" /><template v-if="!part.correct"> · {{ t('task.expected') }}: <MathContent :text="part.expected" /></template></span></li></ul></template>
-          </div>
-          <section v-if="settings.smartConfig.techniques.typeRecall && smart.session.selfAssessment" class="smart-feedback task-self-assessment"><strong>{{ t('task.selfAssessment') }}</strong><p>{{ t('study.selfCompare') }}</p><div class="smart-feedback-row"><span class="smart-feedback-label">{{ t('smart.youWrote') }}</span><MathContent :text="answerDisplay" /></div></section>
+
+            <section v-if="settings.smartConfig.techniques.typeRecall && smart.session.evaluation?.feedback" class="smart-result-feedback">
+              <h3>{{ t('smart.feedback') }}</h3>
+              <p><MathContent :text="smart.session.evaluation.feedback" /></p>
+            </section>
           <section v-if="settings.smartConfig.techniques.typeRecall && hasWorking && smart.currentCard.task?.kind === 'calculation'" class="smart-feedback" :class="workingBand ? `smart-feedback-${workingBand.band}` : 'task-self-assessment'"><strong>{{ t('task.workingFeedback') }}<template v-if="workingBand"> · {{ workingBand.label }}</template></strong><MathContent :text="workingText(smart.session.working)" /><p v-if="smart.session.workingEvaluation">{{ smart.session.workingEvaluation.feedback }}</p><p v-else>{{ t('task.workingLocal') }}</p></section>
 
           <div
@@ -381,9 +394,10 @@ async function exit(): Promise<void> {
             </span>
           </div>
 
-          <div v-if="settings.smartConfig.techniques.whyPrompt" class="smart-why">
+          <details :key="`${smart.currentCard.id}:${smart.session.index}`" v-if="settings.smartConfig.techniques.whyPrompt" class="smart-why" :open="whyOpen">
+            <summary>{{ t('smart.why') }} <span class="muted">{{ t('common.optional') }}</span></summary>
             <label class="field-label" for="smart-why-input">
-              {{ t('smart.why') }} <span class="muted">{{ t('common.optional') }}</span>
+              {{ t('smart.why') }}
             </label>
             <textarea
               id="smart-why-input"
@@ -392,9 +406,10 @@ async function exit(): Promise<void> {
               rows="2"
               :placeholder="t('smart.explanationPlaceholder')"
             />
-          </div>
+          </details>
 
-          <StudyRatingButtons class="smart-rating-buttons" @rate="rate" />
+          <StudyRatingButtons class="smart-rating-buttons" :recommended-rating="recommendedRating" @rate="rate" />
+          </div>
         </template>
       </div>
       </StudyWorkspace>
