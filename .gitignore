@@ -27,6 +27,20 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Test reports and local temporary files
+coverage/
+*.log
+*.tmp
+*.tsbuildinfo
+
+# Private signing files
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+
 
 design-qa.md
 
