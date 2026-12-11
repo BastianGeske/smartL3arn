@@ -28,6 +28,8 @@ Der UI-Store bietet weiterhin `showToast(key, params)` für bestehende Aufrufer 
 
 ## Verifikation am 06.10.2026
 
+Historische Momentaufnahme; die Testzahlen und Screenshots gelten für den damaligen Stand.
+
 - `npm run test`: 56 Electron-Tests und 137 Frontend-Tests bestanden.
 - Typecheck und Produktionsbuild bestanden; `git diff --check` bestanden.
 - Neue Regressionen prüfen Anzeigedauer, Pause, Schließen, Zusammenfassen, Priorität, verborgen wartende Meldungen, Fokus, Originaldatenerhalt, Wiederholen ohne Duplikate, Lernfortschritt, Einstellungen, Exportfehler und Abbruch.

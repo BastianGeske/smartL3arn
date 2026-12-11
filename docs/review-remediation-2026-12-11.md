@@ -1,3 +1,5 @@
+> Momentaufnahme der Review-Nachverfolgung vom 11. Dezember 2026. Die Statuszeilen und Testzahlen werden nicht automatisch fortgeschrieben. Aktuelle Abläufe: [Dokumentationsindex](README.md).
+
 # Review-Nachverfolgung – 11.12.2026
 
 Bezieht die ursprüngliche Review auf den aktuellen Arbeitsstand. Signing entfällt; Fuses sind nur vorbereitet. Again bleibt. KI-Einwilligung und Anbieter-Datenschutz bleiben unverändert.

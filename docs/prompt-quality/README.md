@@ -1,3 +1,5 @@
+> Eingefrorener Promptvergleich für die dokumentierten Modelle und Vorlagen. Für neue Inhalte die [aktuelle Karten-Vorlage](../flashcard-prompt.md) verwenden; die Ergebnisse sind kein aktueller Qualitätsnachweis anderer Modelle oder Inhalte.
+
 # Promptvergleich für Aufgabenqualität
 
 ## Aktive Vorlagen und archivierte Vergleichsstände
@@ -59,6 +61,8 @@ Import- und Eingabetests; im endgültigen generierten Prüfsatz wurden sie nicht
 mit einem erzwungenen Typenanteil künstlich hergestellt.
 
 ## Reproduzierbarkeit
+
+Relative Verweise in den eingefrorenen Promptdateien stammen aus ihrem ursprünglichen Dokumentkontext. Sie werden nicht nachträglich umgeschrieben; aktuelle Formate und Anleitungen stehen im [Dokumentationsindex](../README.md). Die gespeicherten Dateiprüfsummen sichern den unveränderten Inhalt.
 
 - [Prüffälle und Kriterien](cases.json)
 - Eingefrorene [vorherige Vorlage](prompts/baseline.md),

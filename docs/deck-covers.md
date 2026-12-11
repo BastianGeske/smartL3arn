@@ -31,6 +31,10 @@ Referenzbilder: `build/design/deck-violet.png`, `build/design/deck-teal.png`, `b
 
 `npm run test` prüft unter anderem Auswahl und Abbrechen, neue Stapel, Wiederöffnen, Backup-Import, lokale Bild-IDs und das Löschen mit stabilen Bildern der verbleibenden Stapel.
 
+## Historische Verifikation vom 6. Oktober 2026
+
+Die folgenden Ergebnisse beschreiben den damaligen Stand. Neue UI-Änderungen benötigen einen aktuellen Prüflauf.
+
 `electron scripts/check-deck-covers.cjs` prüft den vollständigen Ablauf mit künstlichen Daten und Speicher im Arbeitsspeicher bei 320×568, 393×852, 852×393 und 1280×900. Screenshots werden unter `design-audit/deck-covers-2026-10-06` gespeichert. Die Prüfung erfolgt in Chromium; eine Prüfung auf einem echten iOS-Gerät bleibt separat erforderlich.
 
 Ergebnis am 06.10.2026: 56 Electron-Tests und 113 Frontend-Tests bestanden. Typecheck, Produktionsbuild und die UI-Prüfung bestanden. Alle 13 Bilder laden; Dialog und Speichern-Schaltfläche liegen innerhalb des sichtbaren Bereichs, ohne horizontales Seitenüberlaufen. Die Screenshots des kleinen Hochformats, des Querformats und der bis zum letzten Bild gescrollten Auswahl wurden visuell geprüft. Der finale Build wurde nach iOS kopiert; Web-Assets und alle 13 Bilder wurden byteweise verglichen.

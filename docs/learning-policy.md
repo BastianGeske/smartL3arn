@@ -1,6 +1,6 @@
-# Lernabläufe nach dem Forschungsabgleich
+# Lern- und Wiederholungsregeln
 
-Die fünf Befunde aus dem [Abgleich vom 10. November 2026](lernstrategien-abgleich-2026-11-10.md) sind umgesetzt:
+Diese Regeln beschreiben das Produktverhalten. Der [Forschungsabgleich vom 10. November 2026](lernstrategien-abgleich-2026-11-10.md) dokumentiert die damaligen Begründungen und Befunde:
 
 - Lokale freie Textantworten verwenden Selbstbewertung anhand der Musterlösung. Auch identischer Wortlaut ist kein automatisches fachliches Richtigkeitsurteil. Strukturierte Aufgaben und die optionale KI liefern weiterhin Inhaltsbewertungen.
 - Die Sicherheitsanzeige stellt die gewählte Sicherheit einem vorhandenen Prüfergebnis neutral gegenüber. Bei Selbstbewertung erscheint nur die gewählte Sicherheit; es gibt keine Einzelfall-Kalibrationsnote.
@@ -18,10 +18,10 @@ Der Zehn-Minuten-Abstand ist ein Produktstandard, kein behauptetes universelles 
 
 ## Prüfung
 
-- Vollständige Testsuite: 70 Electron-/Shared-Tests und 308 Vitest-Tests.
+- `npm test` für die aktuelle Node-/Vitest-Suite; Testzahlen aus älteren Berichten sind Momentaufnahmen.
 - Typecheck und Produktionsbuild über `npm run build:web`.
 - Isolierter Electron-Test mit Beispieldaten und simulierter KI: zwölf Aufgabenformate in Desktop- und Mobilbreite, einschließlich Zusatzüben, Sperrfrist und Moduswechsel; keine externen Asset-Anfragen.
-- Native iOS-KI-Journal-Prüfung: 31 Checks. Ein vollständiger iOS-/Android-Gerätebuild ist damit nicht abgedeckt.
+- Native KI-Journal-Prüfung mit `scripts/check-ios-ai-journal.swift`; sie ersetzt keinen vollständigen nativen Build oder Gerätetest.
 
 Die historischen Reproduktionen im Forschungsabgleich beschreiben den Zustand vor diesen Änderungen. Die neuen Regressionstests prüfen insbesondere das falsche Quadrat-Beispiel, Paraphrasen, FSRS-Referenzwerte, Kalendergrenzen, gespeicherte Sperrfristen, begrenzte Zusatzversuche, Speicherfehler und Sitzungszeitlimits.
 

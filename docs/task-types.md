@@ -43,7 +43,7 @@ Notation ist möglich; Eingaben werden auf 2048 Zeichen und Exponenten bis ±100
 begrenzt. Die App führt keine eingegebenen Programme oder beliebigen Ausdrücke aus.
 
 Text mit `\(...\)` stellt eingebettete Formeln dar; `\[...\]` stellt Formelblöcke
-dar. Einzelne Dollarzeichen bleiben Text, damit Geldbeträge lesbar bleiben.
+dar. Zusätzlich werden geschlossene `$…$`- und `$$…$$`-Begrenzer als Mathematik erkannt. Ein einzelnes, nicht geschlossenes Dollarzeichen bleibt Text. In neuen Inhalten sind die LaTeX-Begrenzer vorzuziehen, damit Geldbeträge nicht versehentlich als Formel erkannt werden.
 Ungültiges LaTeX wird sichtbar als Quelle dargestellt.
 
 Rechenaufgaben können `solutionSteps: [{kind: "text" | "math", value}]` enthalten.
@@ -64,15 +64,17 @@ in einer Anfrage. Andere strukturierte Typen werden auch im KI-Modus lokal gepr�
 
 [Beispieldeck für alle Typen](task-types.example.json) über **Import JSON** importieren.
 Für eigene Inhalte gibt es die vollständige [Promptvorlage](flashcard-prompt.md).
-`front` und `back` sind weiterhin erforderlich. Bei strukturierten Aufgaben sind
-die Daten in `task` maßgeblich; `back` wird als lesbare Musterlösung daraus erzeugt.
+`front` ist erforderlich. Freie Textkarten benötigen zusätzlich `back`. Bei
+strukturierten Aufgaben sind die Daten in `task` maßgeblich; `back` kann fehlen
+und wird als lesbare Musterlösung daraus erzeugt.
 `explanation` ergänzt die Musterlösung. Bei Textaufgaben steht die Musterantwort
 weiterhin direkt in `back`.
 
 Jede Lücke benötigt eine eindeutige ID und mindestens einen passenden Platzhalter
 in `front`. `gaps[].kind` ist `text` oder `number`; `alternatives` kann zusätzliche
-gültige Antworten enthalten. Textlücken verwenden einen normalisierten Vergleich,
-Zahlenlücken einen mathematischen Vergleich.
+gültige Antworten enthalten. Textlücken verwenden einen normalisierten Vergleich; Groß-/Kleinschreibung und
+Leerzeichen werden normalisiert, Umlaute und andere Diakritika bleiben erhalten.
+„schon“ ersetzt daher nicht „schön“. Zahlenlücken verwenden einen mathematischen Vergleich.
 
 IDs müssen eindeutig sein. Eine Aufgabe darf höchstens 50 Elemente enthalten.
 Sortiertexte sowie linke und rechte Zuordnungsbegriffe müssen jeweils eindeutig
@@ -99,9 +101,10 @@ im echten Electron-Fenster auf Desktop- und Mobilgröße. Der Test verwendet ein
 isoliertes Profil, Beispieldaten und eine simulierte KI. Aufnahmen liegen unter
 `design-evidence/task-types/`; externe Netzwerkanfragen werden im Test blockiert.
 
-`npm run test:design` prüft zusätzlich alle Hauptansichten auf sieben Größen bis
-400 % Zoom, einschließlich Editor, Tastatur und Fehlermeldung gleichzeitig.
-Ergebnisse und geprüfte Screenshots stehen im [Design Review](design-review-task-types-2026-10-14.md).
+`npm run test:design` prüft zusätzlich Hauptansichten auf Desktop-/Mobilbreiten
+und bis 400 % Zoom. Den aktuellen Galerie-Ablauf beschreibt die
+[Entwicklungsanleitung](development.md#ui-review-gallery). Das
+[Design Review von Oktober 2026](design-review-task-types-2026-10-14.md) ist eine historische Momentaufnahme.
 
 ## Qualitätshinweise und Einzelkarten
 
@@ -135,7 +138,7 @@ Die [Erstellungsvorlage](flashcard-prompt.md), der
 
 ## Zahlen, Toleranzen und generierte Aufgaben
 
-Punkt und Komma sind Dezimalzeichen: `3.141` und `3,141` bedeuten denselben Wert. `1.000` ist deshalb 1. Für Tausendergruppen eignen sich `1 000`, geschützte oder schmale geschützte Leerzeichen; vollständige deutsche Gruppen vor einem Dezimalkomma wie `1.234,5` werden ebenfalls erkannt. Weitere Eingaben: `50%`, `1 1/2`, `3·10^2` und `3e2`. Im Austauschformat möglichst ungegliederte Zahlen verwenden.
+Punkt und Komma sind Dezimalzeichen: `3.141` und `3,141` bedeuten denselben Wert. `1.000` ist deshalb 1. Für Tausendergruppen eignen sich `1 000`, geschützte oder schmale geschützte Leerzeichen; vollständige deutsche Gruppen vor einem Dezimalkomma wie `1.234,5` werden ebenfalls erkannt. Weitere Eingaben: `50%`, `1 1/2`, `3·10^2`, `3×10^2`, `3 x 10^2`, `3*10^2` und `3e2`. Im Austauschformat möglichst ungegliederte Zahlen verwenden.
 
 Numerische Cloze-Lücken unterstützen `tolerance` als nichtnegativen Zahlenstring, z. B. `{"id":"n","kind":"number","answer":"1/3","tolerance":"0.001"}`. Ein leeres Editorfeld entfernt die Toleranz; dann wird exakt verglichen. Textlücken haben keine numerische Toleranz.
 

@@ -1,3 +1,5 @@
+> Historischer Umsetzungsplan, Stand November 2026. Aktuelle Formate und Qualitätshinweise: [Aufgabentypen](task-types.md).
+
 # Aufgabenqualität: Umsetzung und Erstellungsprompt
 
 Stand: 13. November 2026. Grundlage ist das

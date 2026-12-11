@@ -1,3 +1,5 @@
+> Historischer Abnahmebericht, Stand 13. November 2026. Testzahlen und Screenshots gelten für den damaligen Stand; aktuelle Prüfungen: [Entwicklungsanleitung](development.md).
+
 # Umsetzung und Abnahme: Aufgabenqualität
 
 Stand: 13. November 2026. Der [Umsetzungsplan](task-quality-implementation.md)
