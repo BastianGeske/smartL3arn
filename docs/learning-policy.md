@@ -8,6 +8,12 @@ Diese Regeln beschreiben das Produktverhalten. Der [Forschungsabgleich vom 10. N
 - Beide Modi beachten nach Nochmal/Schwer zehn Minuten Abstand, auch nach Neustart oder Moduswechsel. Andere verfügbare Karten können währenddessen bearbeitet werden. Ist keine verfügbar, endet die Sitzung mit dem nächsten Übungszeitpunkt. Nochmal erlaubt maximal zwei Zusatzversuche und Schwer einen innerhalb der Sitzung.
 - Die Deckmischung heißt „Stapel mischen“. Die Oberfläche empfiehlt verwandte Themen oder Aufgabentypen und erklärt den Fall eines einzelnen Stapels.
 
+## Kartenreihenfolge in Standard und Smart Study
+
+Beim Start einer Sitzung werden verfügbare überfällige, heute fällige, neue und als „braucht Übung“ markierte Karten gemeinsam zufällig gemischt. Es gibt keinen festen Vorrang für überfällige Karten oder Wiederholungskarten. Karten mit weniger bisherigen Durchläufen haben eine höhere Chance auf einen frühen Platz; auch häufig bearbeitete Karten können zuerst erscheinen. Die Gewichtung verwendet `1 / (1 + cardStats.reviews)`; fehlende Statistik zählt als null Durchläufe. Schwierigkeit und Fehlerquote bestimmen die Reihenfolge nicht mehr.
+
+Die Mischung erfolgt innerhalb jedes Stapels. In Smart Study steuert „Stapel mischen“ zusätzlich den Wechsel zwischen den ausgewählten Stapeln. Gibt es in keinem ausgewählten Stapel verfügbare fällige, neue oder vorgemerkte Karten, werden die übrigen verfügbaren Karten zum freiwilligen Üben angeboten. Übungspausen werden weiterhin beachtet. Die Reihenfolge wird beim nächsten Sitzungsstart neu erzeugt; laufende Sitzungen werden durch die Änderung nicht neu sortiert. Die Gewichtung verändert keine FSRS-Fälligkeiten.
+
 ## Daten und Kompatibilität
 
 `cardStats.practiceAvailableAt` ist ein optionaler Unix-Zeitstempel in Millisekunden. Speicherung und JSON-Import/-Export erhalten ihn. Fehlende Werte in alten Backups bedeuten sofortige Verfügbarkeit. Veraltete `smartBlockedUntil`-/`smartSkipUntilSession`-Felder begründen keine neue Sperre.

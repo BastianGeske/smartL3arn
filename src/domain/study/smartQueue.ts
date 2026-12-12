@@ -1,32 +1,10 @@
 import { practiceReady, studyPurpose } from './practice'
 import { isDue, todayStr } from '../dates'
 import type { Card, Deck, SmartConfig, SmartQueueItem } from '../types'
-import { shuffleInPlace } from './standardQueue'
+import { shuffleInPlace, shuffleStudyCards } from './standardQueue'
 
 export function isSmartNeedsPracticeCard(deck: Deck, cardId: string): boolean {
   return deck.cardStats?.[cardId]?.smartNeedsPractice === true
-}
-
-function smartWeaknessScore(deck: Deck, card: Card): number {
-  const stats = deck.cardStats?.[card.id]
-  const reviews = stats?.reviews || 0
-  const againRate = reviews ? (stats?.again || 0) / reviews : 0
-  const hardRate = reviews ? (stats?.hard || 0) / reviews : 0
-  const difficulty = (card.difficulty || 5) / 10
-  const focusBonus = isSmartNeedsPracticeCard(deck, card.id) ? 2 : 0
-  return focusBonus + againRate + hardRate * 0.5 + difficulty * 0.25
-}
-
-function shuffleSmartCards(deck: Deck, cards: Card[], random = Math.random): Card[] {
-  // Weighted sampling without replacement: weaker cards tend to appear earlier,
-  // but different scores never force the same order in every session.
-  return cards
-    .map((card) => ({
-      card,
-      priority: -Math.log1p(-random()) / (1 + smartWeaknessScore(deck, card)),
-    }))
-    .sort((left, right) => left.priority - right.priority)
-    .map((item) => item.card)
 }
 
 export function smartCoreCardsForDeck(
@@ -34,23 +12,9 @@ export function smartCoreCardsForDeck(
   today = todayStr(),
   random = Math.random,
 ): Card[] {
-  const overdue: Card[] = []
-  const focus: Card[] = []
-  const dueToday: Card[] = []
-
-  deck.cards.forEach((card) => {
-    if (!practiceReady(deck, card.id)) return
-    const due = isDue(card, today)
-    if (due && card.dueDate && card.dueDate < today) overdue.push(card)
-    else if (due) dueToday.push(card)
-    else if (isSmartNeedsPracticeCard(deck, card.id)) focus.push(card)
-  })
-
-  return [
-    ...shuffleSmartCards(deck, overdue, random),
-    ...shuffleSmartCards(deck, focus, random),
-    ...shuffleSmartCards(deck, dueToday, random),
-  ]
+  const cards = deck.cards.filter(card => practiceReady(deck, card.id)
+    && (isDue(card, today) || isSmartNeedsPracticeCard(deck, card.id)))
+  return shuffleStudyCards(deck, cards, random)
 }
 
 interface SmartBucket {
@@ -111,7 +75,7 @@ export function buildSmartStudyQueue(
     : selectedDecks
       .map((deck) => ({
         deckId: deck.id,
-        cards: shuffleSmartCards(deck, deck.cards.filter(card => practiceReady(deck, card.id)), random),
+        cards: shuffleStudyCards(deck, deck.cards.filter(card => practiceReady(deck, card.id)), random),
       }))
       .filter((bucket) => bucket.cards.length > 0)
 

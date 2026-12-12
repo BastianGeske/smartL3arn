@@ -63,6 +63,10 @@ Structured choices, true/false, cloze, matching, ordering, and numeric calculati
 
 ### Review and practice policy
 
+At session start, both modes randomly mix available overdue, due-today, new and flagged relearning cards within each deck. Overdue cards and reviews have no fixed front-of-queue position. Cards with fewer previous reviews are more likely to appear earlier, but any eligible card can come first. The weight is `1 / (1 + cardStats.reviews)`, with missing statistics counting as zero reviews. Difficulty and error rates no longer affect this order. A new session draws a new order; an existing session keeps its queue.
+
+In Smart Study, **Mix decks** additionally alternates between selected decks. If none of the selected decks has available due, new or flagged relearning cards, the remaining available cards are offered for voluntary practice with the same weighted shuffle. The shuffle does not change FSRS due dates or bypass practice delays.
+
 Both modes delay another attempt after Again/Hard by ten minutes, persisted across restarts and mode changes. This is a product default, not a universal research optimum. Other available cards continue; if only delayed cards remain, the session finishes and shows the next available practice time. Again allows up to two extra attempts and Hard one per session. Unresolved regular learning steps remain flagged for later sessions.
 
 Queue entries distinguish regular reviews, relearning steps and voluntary practice. Only regular reviews and relearning update FSRS. Voluntary practice preserves all scheduler fields and existing relearning flags; sessions are marked `practice` in JSON statistics. `cardStats.practiceAvailableAt` is an optional millisecond timestamp; old backups need no migration. Past intervals are not recalculated on upgrade.

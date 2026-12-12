@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Deck, SmartConfig } from '../types'
 import { buildSmartQueueFromBuckets, buildSmartStudyQueue, smartCoreCardsForDeck } from './smartQueue'
 import { buildStandardQueue } from './standardQueue'
-import { todayStr } from '../dates'
 
 const deck = (id: string, dates: string[]): Deck => ({
   id,
@@ -46,25 +45,19 @@ describe('study queues', () => {
     const source = deck('focus', ['2999-01-01', '2999-01-01', '2999-01-01'])
     source.cardStats = Object.fromEntries(source.cards.map(card => [card.id, { reviews: 1, again: 1, hard: 0, smartNeedsPractice: true }]))
     const before = structuredClone(source)
-    const first = buildStandardQueue(source, '2026-08-03', () => 0)
-    const second = buildStandardQueue(source, '2026-08-03', () => 0.99)
+    const first = buildStandardQueue(source, '2026-08-03', sequence(0.01, 0.5, 0.99))
+    const second = buildStandardQueue(source, '2026-08-03', sequence(0.99, 0.5, 0.01))
     expect(first).not.toEqual(second)
     expect([...first].sort()).toEqual(source.cards.map(card => card.id).sort())
     expect([...second].sort()).toEqual([...first].sort())
     expect(source).toEqual(before)
   })
-  it('preserves standard overdue, extra-practice and due/new groups while shuffling each one', () => {
-    const source = deck('priorities', ['2026-08-01', '2026-08-01', '2999-01-01', '2999-01-01', '2026-08-03', ''])
-    source.cardStats = Object.fromEntries(source.cards.slice(2, 4).map(card => [card.id, { reviews: 1, again: 1, hard: 0, smartNeedsPractice: true }]))
-    expect(buildStandardQueue(source, '2026-08-03', () => 0)).toEqual([
-      'priorities-1', 'priorities-0', 'priorities-3', 'priorities-2', 'priorities-5', 'priorities-4',
+  it('mixes standard overdue, extra-practice and new cards in one queue', () => {
+    const source = deck('mixed', ['2026-08-01', '2999-01-01', ''])
+    source.cardStats = { 'mixed-1': { reviews: 1, again: 1, hard: 0, smartNeedsPractice: true } }
+    expect(buildStandardQueue(source, '2026-08-03', sequence(0.99, 0.5, 0.01))).toEqual([
+      'mixed-2', 'mixed-1', 'mixed-0',
     ])
-  })
-  it('places overdue cards before cards due today', () => {
-    const source = deck('a', ['2026-08-03', '2026-08-01'])
-    const queue = buildStandardQueue(source, '2026-08-03', () => 0.5)
-
-    expect(queue).toEqual(['a-1', 'a-0'])
   })
 
   it('falls back to a voluntary practice queue when nothing is due', () => {
@@ -124,21 +117,6 @@ describe('study queues', () => {
     expect(orders.size).toBeGreaterThan(1)
     expect(sources).toEqual(before)
   })
-  it('preserves the per-deck priority groups when the deck order changes between rounds', () => {
-    const today = todayStr()
-    const sources = ['a', 'b', 'c'].map(id => {
-      const source = deck(id, ['2000-01-01', '2000-01-01', '2999-01-01', '2999-01-01', today, ''])
-      source.cardStats = Object.fromEntries(source.cards.slice(2, 4).map(card => [card.id, { reviews: 1, again: 1, hard: 0, smartNeedsPractice: true }]))
-      return source
-    })
-    const { queue } = buildSmartStudyQueue(sources, config, seededRandom(42))
-    for (const source of sources) {
-      const own = queue.filter(item => item.deckId === source.id).map(item => item.cardId)
-      expect(own.slice(0, 2).sort()).toEqual([`${source.id}-0`, `${source.id}-1`])
-      expect(own.slice(2, 4).sort()).toEqual([`${source.id}-2`, `${source.id}-3`])
-      expect(own.slice(4).sort()).toEqual([`${source.id}-4`, `${source.id}-5`])
-    }
-  })
   it('keeps cards with the same ID in different decks distinct, including their purpose', () => {
     const sources = [deck('a', ['2000-01-01']), deck('b', ['2999-01-01'])]
     sources.forEach(source => { source.cards[0]!.id = 'shared' })
@@ -154,8 +132,8 @@ describe('study queues', () => {
     (dueDate) => {
       const source = deck('a', [dueDate, dueDate, dueDate])
       const before = structuredClone(source)
-      const first = buildStandardQueue(source, '2026-08-03', () => 0)
-      const second = buildStandardQueue(source, '2026-08-03', () => 0.99)
+      const first = buildStandardQueue(source, '2026-08-03', sequence(0.01, 0.5, 0.99))
+      const second = buildStandardQueue(source, '2026-08-03', sequence(0.99, 0.5, 0.01))
       expect(first).not.toEqual(second)
       expect([...first].sort()).toEqual(['a-0', 'a-1', 'a-2'])
       expect([...second].sort()).toEqual([...first].sort())
@@ -164,7 +142,7 @@ describe('study queues', () => {
   )
 
   it.each(['2000-01-01', '2999-01-01'])(
-    'varies smart card order even with different weakness scores in core/practice (%s)',
+    'varies smart card order even with different review counts in core/practice (%s)',
     (dueDate) => {
       const source = deck('a', [dueDate, dueDate, dueDate])
       source.cards.forEach((card, index) => { card.difficulty = index * 4 + 1 })
@@ -178,11 +156,33 @@ describe('study queues', () => {
     },
   )
 
-  it('keeps smart overdue, extra practice and due/new priorities when shuffling', () => {
+  it('mixes smart overdue, extra-practice and new cards while excluding future cards', () => {
     const source = deck('a', ['2026-08-03', '2999-08-03', '2026-08-01', '2999-08-04', ''])
     source.cardStats = { 'a-1': { reviews: 1, again: 1, hard: 0, smartNeedsPractice: true } }
-    const cards = smartCoreCardsForDeck(source, '2026-08-03', sequence(0.01, 0.99, 0.5, 0.1))
-    expect(cards.map((card) => card.id)).toEqual(['a-2', 'a-1', 'a-4', 'a-0'])
+    const cards = smartCoreCardsForDeck(source, '2026-08-03', sequence(0.99, 0.5, 0.1, 0.01))
+    expect(cards.map(card => card.id)).toEqual(['a-4', 'a-2', 'a-1', 'a-0'])
+  })
+
+  it.each(['standard', 'smart'] as const)('favours fewer reviews while retaining a random mix in %s sessions', mode => {
+    const source = deck('mixed', ['2000-01-01', '2000-01-01', ''])
+    source.cardStats = {
+      'mixed-0': { reviews: 10, again: 0, hard: 0 },
+      'mixed-1': { reviews: 2, again: 0, hard: 0 },
+    }
+    const before = structuredClone(source)
+    const firstCounts = [0, 0, 0]
+    for (let seed = 1; seed <= 1000; seed++) {
+      const random = seededRandom(seed)
+      const queue = mode === 'standard'
+        ? buildStandardQueue(source, '2026-08-03', random)
+        : smartCoreCardsForDeck(source, '2026-08-03', random).map(card => card.id)
+      expect([...queue].sort()).toEqual(['mixed-0', 'mixed-1', 'mixed-2'])
+      firstCounts[Number(queue[0]!.split('-')[1])]!++
+    }
+    expect(firstCounts[2]).toBeGreaterThan(firstCounts[1]!)
+    expect(firstCounts[1]).toBeGreaterThan(firstCounts[0]!)
+    expect(firstCounts[0]).toBeGreaterThan(0)
+    expect(source).toEqual(before)
   })
 
   it.each([true, false])('varies the starting deck while preserving interleaving=%s', (interleaving) => {

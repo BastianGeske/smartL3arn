@@ -86,7 +86,85 @@ Optionen, Sortierelemente, Paarseiten und Textantworten haben je max. 4.000 Zeic
 - HTML/CSS verwenden deklarative Tests mit `kind` aus `exists`, `text`, `attribute`, `style`, dazu `selector`, gegebenenfalls `property` und `expected`. Keine ausführbaren Testskripte oder aktiven Webinhalte. Beispiel: `{ "id": "farbe", "kind": "style", "selector": "main", "property": "color", "expected": "rgb(255, 0, 0)" }`.
 - Testgrenzen: `stdin`, `stdout` und `expected` je höchstens 4.000 Zeichen, `selector` 1–200 Zeichen, `property` 1–100 ASCII-Buchstaben oder Bindestriche. `expected` ist ein String und bei `text`, `attribute` und `style` Pflicht; `property` ist bei `attribute` und `style` Pflicht. `exitCode` ist eine Ganzzahl von 0–255, `trimEnd` ein Boolean. Der mit `JSON.stringify` serialisierte gesamte Testsatz darf höchstens 48.000 Zeichen haben; `coding.question` höchstens 4.000.
 - `solution` zeigt eine vollständige Lösung, Startdateien lassen die entscheidende Lernleistung offen. Für Coding-Lernziele gelten `requiredEvidence:"code"` und die durchgängigen ausführbaren Nachweise in `checks` und vorhandenen `reviewChecks` wie oben beschrieben.
-- Siehe `docs/coding-basics.example.json` für die vollständige Struktur. Die App unterscheidet Verständnis, unterstützte Lösung und selbstständig bestandene Tests. Behaupte keine ausgeführten Tests, die du nicht tatsächlich ausgeführt hast.
+- Die App unterscheidet Verständnis, unterstützte Lösung und selbstständig bestandene Tests. Behaupte keine ausgeführten Tests, die du nicht tatsächlich ausgeführt hast.
+
+Beispiel für die vollständige Struktur einer einzelnen ausführbaren Aktivität (kein vollständiger Lernpfad). Die Inhalte illustrieren nur das Format; erzeuge eigene Fälle aus dem Material und erfülle im vollständigen Lernziel die oben genannten Mindestzahlen:
+
+```json
+{
+  "id": "js-ausgabe-uebung",
+  "question": "Ein JavaScript-Programm liest die ganze Zahl 4 und soll die um zwei größere Zahl ausgeben. Welche Zahl muss erscheinen?",
+  "task": {"kind":"calculation","answer":{"kind":"number","value":"6"}},
+  "hint": "Überlege, wie du die eingelesene Zahl um den geforderten Betrag erhöhst.",
+  "solution": "const n = Number(readline());\nconsole.log(n + 2);",
+  "feedback": "Vergleiche Eingabewert und ausgegebenen Wert mit dem geforderten Abstand.",
+  "coding": {
+    "language": "javascript",
+    "question": "Lies eine ganze Zahl mit readline() ein und gib die um zwei größere Zahl mit console.log() aus. Auch negative Eingaben sind zulässig.",
+    "files": {"main.js":"const n = Number(readline());\n// Ausgabe ergänzen"},
+    "tests": [
+      {"id":"positiv","kind":"console","stdin":"4\n","stdout":"6\n","exitCode":0,"trimEnd":false},
+      {"id":"negativ","kind":"console","stdin":"-3\n","stdout":"-1\n","exitCode":0,"trimEnd":false}
+    ]
+  }
+}
+```
+
+
+## Optionale Rechen-Erweiterungen
+Nutze diese Felder nur, wenn sie zum Quellmaterial und Lernziel passen.
+- Vollständig gekürzte Brüche: Setze reduced:true im answer-Objekt, etwa
+  {"kind":"fraction","numerator":"1","denominator":"2","reduced":true}.
+  Die Musterlösung muss bereits gekürzt sein. Verlange auch in der Frage einen
+  vollständig gekürzten Bruch; gleichwertige Dezimalzahlen genügen dann nicht.
+- Zahlenstrings haben höchstens 2048 Zeichen, Einheiten höchstens 120.
+  Punkt und Komma sind Dezimalzeichen; 1.000 bedeutet deshalb 1, nicht tausend.
+  Verwende im JSON ungegliederte Zahlen. Wissenschaftliche Notation mit
+  Exponenten von -1000 bis 1000 ist erlaubt. Numerische Lücken können auch einen
+  Bruchstring wie "1/3" als answer und eine absolute tolerance wie "0.001" nutzen.
+  Textlücken haben keine numerische Toleranz; ihre Normalisierung ignoriert
+  Groß-/Kleinschreibung und normalisiert Leerraum, behält aber Diakritika bei.
+- Parametrisierte Rechnungen: Ergänze generation direkt in task. Das normale
+  answer-Objekt bleibt vorhanden; generation.answer hat denselben kind.
+  Beispiel für eine Zahlenaufgabe mit Frage "Berechne {a} + 2.":
+  {"kind":"calculation","answer":{"kind":"number","value":"3"},"generation":{"parameters":{"a":{"min":1,"max":20}},"answer":{"kind":"number","expression":"a+2"}}}
+- parameters enthält 1–10 Namen mit ganzzahligen, einschließlich geltenden min-
+  und max-Grenzen zwischen -1000000 und 1000000; min darf max nicht übersteigen.
+  Namen beginnen mit einem ASCII-Buchstaben und enthalten danach nur ASCII-
+  Buchstaben oder Ziffern. Reserviert sind unabhängig von Groß-/Kleinschreibung
+  pi, e, sqrt, sin, cos, tan, ln, log, constructor und prototype.
+- In Fragetexten, task.explanation und solutionSteps stehen Parameter als {a}.
+  Verwende dort nur deklarierte Parameternamen. {{luecke}} bleibt die davon
+  getrennte Schreibweise für Lückentexte. Rechenschritte müssen allgemein für
+  alle zulässigen Ziehungen stimmen; Parameterersetzung berechnet keinen Text.
+- generation.answer hat je nach Antwortformat genau diese Struktur:
+  number: {"kind":"number","expression":"a+2"};
+  fraction: {"kind":"fraction","numerator":"a","denominator":"b"};
+  quantity: {"kind":"quantity","expressions":["a","a*100"]}, mit genau einem
+  Ausdruck je normalem answer.pairs-Eintrag, in derselben Reihenfolge.
+- Ausdrücke sind höchstens 500 Zeichen lang. Erlaubt sind Zahlen, deklarierte
+  Parameter, Klammern, +, -, *, /, ^, nachgestelltes %, die Konstanten pi und e
+  sowie sqrt, sin, cos, tan, ln und log mit geklammertem Argument. Winkel sind
+  in Grad; log ist der Zehnerlogarithmus. Kein JavaScript, keine Zuweisungen und
+  keine implizite Multiplikation.
+- Wähle Bereiche, in denen alle Kombinationen fachlich und rechnerisch gültig
+  bleiben: keine Division durch null, unzulässigen Wurzeln oder Logarithmen;
+  bei Brüchen müssen Zähler und Nenner sichere Ganzzahlen ergeben.
+  Mengenpaare müssen bei jeder Ziehung dieselbe Größe ausdrücken.
+- Generierte Zahlen werden auf zwölf signifikante Stellen gerundet. Für number
+  und quantity gilt automatisch die absolute Toleranz
+  max(1e-9, abs(Ergebnis) * 5e-12), bei quantity das Maximum aller Paare.
+  Eine ausdrücklich in answer gesetzte tolerance, auch "0", ersetzt diese Vorgabe.
+  Vermeide eine exakte Nulltoleranz bei nicht exakt darstellbaren Ergebnissen.
+- Die App validiert 32 Seeds; dies beweist nicht die Gültigkeit aller Kombinationen.
+  Prüfe die Parameterbereiche deshalb auch fachlich und an ihren Grenzen.
+- Für Lernpfade bleibt formula auch mit generation unzulässig. Nur number,
+  fraction und quantity sind als generierte lokale Rechenantworten erlaubt.
+- Lernpfad-Aktivitäten werden beim Installieren einmal mit Seed 1 konkretisiert
+  und bleiben danach stabil. In hint, solution und feedback können ebenfalls
+  deklarierte Parameter stehen. written und coding werden nicht parametrisiert;
+  halte ihre Inhalte bei ergänzenden Prüfungen mit der lokalen Aufgabe konsistent.
+  Parameterwechsel ersetzen weder unabhängige Ersatzfälle noch Transferaufgaben.
 
 ## Prüfung vor der Ausgabe
 
@@ -100,5 +178,3 @@ Optionen, Sortierelemente, Paarseiten und Textantworten haben je max. 4.000 Zeic
 
 Quellmaterial
 [Hier Material einfügen]
-
-Optionale Rechen-Erweiterungen: `reduced:true` verlangt einen vollständig gekürzten Bruch. `generation` erzeugt Parameter aus ganzzahligen Bereichen; Lernpfad-Aktivitäten werden beim Installieren einmal konkretisiert. Formatdetails: `docs/task-types.md`.

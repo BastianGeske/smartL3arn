@@ -5,9 +5,8 @@ Quellcode abgeglichen. Platzhalter ersetzen und den gesamten Textblock kopieren.
 Die erzeugte Antwort als UTF-8-Datei mit der Endung `.json` speichern und auf der
 Startseite über **JSON importieren** einlesen.
 
-Für einen vorhandenen Stapel verwende die separate
-[Aktualisierungsvorlage](flashcard-update-prompt.md). Sie übernimmt bestehende
-Karten-IDs und erzeugt nur Änderungen und Ergänzungen für den Import im Stapel.
+Diese Vorlage erstellt einen neuen Stapel. Sie benötigt keinen vorhandenen
+Stapelexport. Alle Formatregeln stehen direkt im folgenden Prompt.
 
 Für interaktive Aufgaben in **Smart Study** die Technik **Antwort eintippen**
 aktivieren. Konfidenz, Warum-Frage, Interleaving, Sitzungsdauer und lokale oder
@@ -187,6 +186,10 @@ Reihenfolge – mindestens zwei Elemente; correctOrder enthält jede ID genau ei
 {"kind":"ordering","items":[{"id":"two","text":"2"},{"id":"one","text":"1"}],"correctOrder":["one","two"]}
 
 TECHNISCHE REGELN
+- Die UTF-8-JSON-Datei darf höchstens 10 MiB (10.485.760 Byte) groß sein.
+  Technische Importgrenzen: 20.000 Zeichen je front/back und insgesamt
+  100.000 Karten in der Bibliothek. Für die KI gelten die strengeren unten
+  genannten 4.000 UTF-16-Zeichen je Bewertungsfeld.
 - Verwende exakt die angegebenen Feldnamen und kind-Werte. Optionale Felder
   weglassen, wenn unnötig; keine null-Werte oder Platzhalter im Ergebnis.
 - IDs innerhalb einer Liste müssen eindeutig sein. Verwende ASCII-Buchstaben,
@@ -216,6 +219,59 @@ TECHNISCHE REGELN
 - Halte Frage, Musterantwort und den gesamten zusammengesetzten Musterrechenweg
   jeweils kurz, möglichst unter 3500 Zeichen, damit auch die KI-Grenze von 4000
   UTF-16-Zeichen pro Feld einschließlich Mathe-Begrenzern eingehalten wird.
+
+OPTIONALE RECHEN-ERWEITERUNGEN
+Nutze diese Felder nur, wenn sie zum Quellmaterial und Lernziel passen.
+- Vollständig gekürzte Brüche: Setze reduced:true im answer-Objekt, etwa
+  {"kind":"fraction","numerator":"1","denominator":"2","reduced":true}.
+  Die Musterlösung muss bereits gekürzt sein. Verlange auch in der Frage einen
+  vollständig gekürzten Bruch; gleichwertige Dezimalzahlen genügen dann nicht.
+- Zahlenstrings haben höchstens 2048 Zeichen, Einheiten höchstens 120.
+  Punkt und Komma sind Dezimalzeichen; 1.000 bedeutet deshalb 1, nicht tausend.
+  Verwende im JSON ungegliederte Zahlen. Wissenschaftliche Notation mit
+  Exponenten von -1000 bis 1000 ist erlaubt. Numerische Lücken können auch einen
+  Bruchstring wie "1/3" als answer und eine absolute tolerance wie "0.001" nutzen.
+  Textlücken haben keine numerische Toleranz; ihre Normalisierung ignoriert
+  Groß-/Kleinschreibung und normalisiert Leerraum, behält aber Diakritika bei.
+- Parametrisierte Rechnungen: Ergänze generation direkt in task. Das normale
+  answer-Objekt bleibt vorhanden; generation.answer hat denselben kind.
+  Beispiel für eine Zahlenaufgabe mit Frage "Berechne {a} + 2.":
+  {"kind":"calculation","answer":{"kind":"number","value":"3"},"generation":{"parameters":{"a":{"min":1,"max":20}},"answer":{"kind":"number","expression":"a+2"}}}
+- parameters enthält 1–10 Namen mit ganzzahligen, einschließlich geltenden min-
+  und max-Grenzen zwischen -1000000 und 1000000; min darf max nicht übersteigen.
+  Namen beginnen mit einem ASCII-Buchstaben und enthalten danach nur ASCII-
+  Buchstaben oder Ziffern. Reserviert sind unabhängig von Groß-/Kleinschreibung
+  pi, e, sqrt, sin, cos, tan, ln, log, constructor und prototype.
+- In Fragetexten, task.explanation und solutionSteps stehen Parameter als {a}.
+  Verwende dort nur deklarierte Parameternamen. {{luecke}} bleibt die davon
+  getrennte Schreibweise für Lückentexte. Rechenschritte müssen allgemein für
+  alle zulässigen Ziehungen stimmen; Parameterersetzung berechnet keinen Text.
+- generation.answer hat je nach Antwortformat genau diese Struktur:
+  number: {"kind":"number","expression":"a+2"};
+  fraction: {"kind":"fraction","numerator":"a","denominator":"b"};
+  quantity: {"kind":"quantity","expressions":["a","a*100"]}, mit genau einem
+  Ausdruck je normalem answer.pairs-Eintrag, in derselben Reihenfolge;
+  formula: {"kind":"formula","template":"x={a}"}, als LaTeX ohne Delimiter.
+- Ausdrücke sind höchstens 500 Zeichen lang. Erlaubt sind Zahlen, deklarierte
+  Parameter, Klammern, +, -, *, /, ^, nachgestelltes %, die Konstanten pi und e
+  sowie sqrt, sin, cos, tan, ln und log mit geklammertem Argument. Winkel sind
+  in Grad; log ist der Zehnerlogarithmus. Kein JavaScript, keine Zuweisungen und
+  keine implizite Multiplikation. Formeltemplates haben höchstens 4000 Zeichen.
+- Wähle Bereiche, in denen alle Kombinationen fachlich und rechnerisch gültig
+  bleiben: keine Division durch null, unzulässigen Wurzeln oder Logarithmen;
+  bei Brüchen müssen Zähler und Nenner sichere Ganzzahlen ergeben.
+  Mengenpaare müssen bei jeder Ziehung dieselbe Größe ausdrücken.
+- Generierte Zahlen werden auf zwölf signifikante Stellen gerundet. Für number
+  und quantity gilt automatisch die absolute Toleranz
+  max(1e-9, abs(Ergebnis) * 5e-12), bei quantity das Maximum aller Paare.
+  Eine ausdrücklich in answer gesetzte tolerance, auch "0", ersetzt diese Vorgabe.
+  Vermeide eine exakte Nulltoleranz bei nicht exakt darstellbaren Ergebnissen.
+- Die App validiert 32 Seeds; dies beweist nicht die Gültigkeit aller Kombinationen.
+  Prüfe die Parameterbereiche deshalb auch fachlich und an ihren Grenzen.
+- Karten erhalten pro Versuch eine neue Parameterinstanz. back und die
+  Beispielwerte im normalen answer dürfen deshalb nicht als feste Lösung für
+  jede Instanz vorausgesetzt werden. Maßgeblich sind generation und die daraus
+  erzeugten Lösungen in task.
 
 PRÜFUNG VOR DER AUSGABE
 Prüfe intern jede Karte und überarbeite Verstöße VOR der Ausgabe:
@@ -247,13 +303,3 @@ Prüfe intern jede Karte und überarbeite Verstöße VOR der Ausgabe:
 Gib danach ausschließlich das fertige Deck-JSON aus. Keine Prüfnotizen und keine
 zusätzlichen Felder für Lernziel, Typbegründung, Qualität oder Schwierigkeitsgrad.
 ```
-
-Die technischen Details stehen in [Aufgabentypen und Antwortformate](task-types.md).
-Ein importierbares Beispiel für alle Formate liegt in
-[task-types.example.json](task-types.example.json). JSON erhält die interaktiven
-Typdaten; CSV und TXT liefern beim erneuten Import nur Textkarten.
-
-Die Umsetzung der Qualitätsregeln und die geplanten App-Hinweise stehen im
-[Umsetzungsplan für Aufgabenqualität](task-quality-implementation.md).
-
-Optionale Erweiterungen (nur bei passendem Quellmaterial): `generation` für parametrisierte Rechenaufgaben und `reduced:true` für vollständig gekürzte Bruchantworten; Details und Zahlen-Notationen stehen in `docs/task-types.md`. Punkt und Komma sind gleichwertige Dezimalzeichen.
