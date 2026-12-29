@@ -454,3 +454,21 @@ test('sends explicit code metadata, preserves source and requires evidence beyon
   assert.match(sent.messages[0].content, /hardcoded sample/)
   assert.match(sent.messages[0].content, /never claim runtime tests passed/)
 })
+
+
+test('preserves complete answer and working feedback beyond 240 characters', async () => {
+  const feedback = 'Deine Antwort benennt den Unterschied bereits richtig. '.repeat(6) + 'Erkläre als Nächstes das entscheidende Merkmal.'
+  const workingFeedback = 'Der Rechenweg enthält die erforderlichen Schritte. '.repeat(6) + 'Begründe noch die Wahl der Bezugsgröße.'
+  const body = { choices: [{ message: { content: JSON.stringify({ verdict: 'partially_correct', feedback: '  ' + feedback + '  ', working: { verdict: 'mostly_correct', feedback: workingFeedback } }) } }] }
+  assert.equal(parseEvaluation(body, true).feedback, feedback)
+  assert.equal(parseEvaluation(body, true).working.feedback, workingFeedback)
+  let request
+  const client = createOpenRouterClient({ fetchImpl: async (_url, options) => {
+    request = JSON.parse(options.body)
+    return jsonResponse(body)
+  } })
+  await client.evaluate('secret', { ...evaluationInput, evaluationScope: 'answer_and_working', referenceWorking: '', userWorking: '2+2=4', language: 'de' })
+  assert.equal(request.response_format.json_schema.schema.properties.feedback.maxLength, undefined)
+  assert.equal(request.response_format.json_schema.schema.properties.working.properties.feedback.maxLength, undefined)
+  assert.match(request.messages[0].content, /complete sentences/)
+})

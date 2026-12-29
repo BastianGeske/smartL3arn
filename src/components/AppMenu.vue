@@ -103,7 +103,7 @@ onBeforeUnmount(cleanup)
 <template>
   <div class="menu" :class="{ 'is-open': open }">
     <button ref="trigger" type="button" :class="triggerClass || 'btn btn-secondary btn-sm'"
-      :aria-label="label" aria-haspopup="true" :aria-expanded="open" :aria-controls="open ? menuId : undefined"
+      :aria-label="label" :aria-expanded="open" :aria-controls="open ? menuId : undefined"
       @click="open = !open" @keydown.down.prevent="open = true">
       <slot name="trigger" />
     </button>

@@ -7,6 +7,32 @@ Erstelle einen importierbaren smartL3arn-Lernpfad aus dem Quellmaterial am Ende 
 - Lege nach den Aufgaben der ersten Selbstkontrollrunde mindestens zwei Ersatzfälle ab. Achte darauf, dass jede aus dem Pool zusammengestellte Runde dasselbe Lernziel prüft. Die App wertet eine Runde anhand des Anteils richtiger Antworten ohne Hilfe aus. Eine Aufgabenstellung darf einer anderen Aufgabe ihre Lösung nicht vorwegnehmen.
 - Falls Wissensgrundlagen fehlen, die Quellen einander widersprechen oder das Material keine unabhängigen Aufgaben trägt, gib stattdessen `{"format":"smartL3arn.needsSource","schemaVersion":1,"missing":["Welche Information für welches Lernziel fehlt"]}` aus. `missing` enthält 1–40 konkrete Einträge mit jeweils höchstens 1.000 Zeichen.
 
+## Aufgabentyp nach der geforderten Leistung
+
+- Entscheide pro Lernziel, ob Lernende etwas selbst nennen, erklären, unterscheiden,
+  berechnen oder programmieren sollen. Eine richtige Auswahl allein belegt weder
+  freie Antwortproduktion noch eigene Programmierleistung. Begründe die Typwahl
+  durch die geforderte fachliche Entscheidung; verwende keine feste Typenquote.
+- Nutze Auswahl und Zuordnung für plausible, fachlich relevante Unterscheidungen.
+  Vermeide bloße Wiedererkennung, Ausschluss über offensichtlich falsche Antworten
+  und sprachliche Hinweise. Bei Reihenfolgen sind die vorgegebenen Schritte kein
+  Nachweis, dass Lernende diese Schritte selbst nennen könnten.
+- Lokale Aufgaben bleiben ohne KI eindeutig prüfbar. short_text und long_text sind
+  dort weiterhin unzulässig; ersetze task nicht durch diese Kartentypen. Für einen
+  notwendigen Erklärungsnachweis kann ein Check zusätzlich written mit konkreten
+  Kriterien erhalten. Außerhalb von checks und in reviewChecks ist written nicht
+  erlaubt. Ist ein freier Erklärungsnachweis lokal nicht abbildbar, versprich durch
+  eine Auswahlaufgabe keinen solchen Nachweis. Die normalen Regeln für written
+  und die eigenständig vollständige lokale Aufgabe bleiben erhalten.
+- Bei Programmier-Lernzielen gilt requiredEvidence:"code" mit dem unten definierten
+  Nachweisweg. Ausgabevorhersagen oder Syntaxauswahl ersetzen keinen eigenen Code.
+- Stelle anspruchsvolle Aufgaben erst nach der nötigen Erklärung und einem Beispiel.
+  Nutze eine kurze Begründung für die entscheidende Wahl, keine Pflicht zur Erklärung
+  jeder Zeile. Höhere Schwierigkeit und längere Antworten allein sind kein Qualitätsziel.
+- Der verzögerte reservierte Fall prüft dieselbe Kompetenz in einer neuen Anwendung.
+  Eine umsortierte Optionsliste oder ein bloßer Zahlenwechsel genügt dafür nicht.
+  Verwende weiterhin nur die vorhandenen Felder und die zulässigen lokalen Typen.
+
 ## Orientierung und verständliche Erklärungen
 
 - Schreibe für Lernende, die den bereitgestellten Stoff gerade erst erarbeiten. Setze fachliches Vorwissen nur voraus, wenn es im Material als Voraussetzung benannt oder in einem früheren Kapitel dieses Pfads erklärt wurde. Ordne das Lernziel zu Beginn von `explanation` ein: Was wird gelernt, wofür braucht man es im behandelten Zusammenhang und welche bereits gelernte Grundlage wird genutzt? Erfinde dafür keine Anwendungen außerhalb der Quelle.
@@ -43,7 +69,7 @@ Verwende genau die unten genannten Felder und Typen. Optionale Felder kannst du 
 Jede Aufgabe enthält genau einen der folgenden Typen in `task`. Wähle einen Typ, für den die Antwort eindeutig und ohne KI geprüft werden kann. Die Beispiele zeigen nur die Datenstruktur.
 
 - **Zahl, Bruch oder Größe mit Einheit** mit `kind:"calculation"` und einem `answer`-Objekt:
-  - `{"kind":"number","value":"12"}`. Optional `tolerance` als nichtnegativer Zahlenstring. Ohne Toleranz gilt der exakte Zahlenwert.
+  - `{"kind":"number","value":"12"}`. Ohne Prüfregel gilt der exakte Zahlenwert. Wähle bei Bedarf genau eine Regel. `tolerance` (absolut) und `relativeTolerance` (z. B. "0.01" für 1 %) sind nichtnegative Zahlenstrings. `decimals` (0–15) und `significant` (1–15) sind Ganzzahlen und runden beide Werte auf Nachkommastellen bzw. signifikante Stellen.
   - `{"kind":"fraction","numerator":"1","denominator":"2"}`. Zähler und Nenner sind Ganzzahlstrings. Der Nenner darf nicht null sein.
   - `{"kind":"quantity","pairs":[{"value":"1","unit":"m"},{"value":"100","unit":"cm"}]}`. Liste 1–50 fachlich gleichwertige Wert-Einheiten-Paare auf. Die App vergleicht die Einheit mit den hinterlegten Schreibweisen. Optional gilt `tolerance` für die Zahlenwerte.
   - Jeder Zahlenstring hat max. 2.048 Zeichen. Er enthält eine ganze Zahl, eine Dezimalzahl mit Punkt oder Komma, eine Zahl in Exponentialschreibweise (Exponent −1000 bis 1000) oder einen Bruch aus ganzen Zahlen mit Nenner ungleich null. Verwende keine Tausendertrennzeichen, Einheiten, Prozentzeichen oder Rechenausdrücke im Zahlenstring. Einheiten haben max. 120 Zeichen.
@@ -154,7 +180,7 @@ Nutze diese Felder nur, wenn sie zum Quellmaterial und Lernziel passen.
 - Generierte Zahlen werden auf zwölf signifikante Stellen gerundet. Für number
   und quantity gilt automatisch die absolute Toleranz
   max(1e-9, abs(Ergebnis) * 5e-12), bei quantity das Maximum aller Paare.
-  Eine ausdrücklich in answer gesetzte tolerance, auch "0", ersetzt diese Vorgabe.
+  Eine explizite Prüfregel in answer einschließlich tolerance "0" ersetzt diese Vorgabe.
   Vermeide eine exakte Nulltoleranz bei nicht exakt darstellbaren Ergebnissen.
 - Die App validiert 32 Seeds; dies beweist nicht die Gültigkeit aller Kombinationen.
   Prüfe die Parameterbereiche deshalb auch fachlich und an ihren Grenzen.
@@ -166,6 +192,16 @@ Nutze diese Felder nur, wenn sie zum Quellmaterial und Lernziel passen.
   halte ihre Inhalte bei ergänzenden Prüfungen mit der lokalen Aufgabe konsistent.
   Parameterwechsel ersetzen weder unabhängige Ersatzfälle noch Transferaufgaben.
 
+## Lesbarer Quelltext in Textfeldern
+
+Umschließe mehrzeiligen Quelltext in explanation, example, question und solution
+mit Markdown-Codeblöcken: drei Backticks mit Sprachkennung, Zeilenumbruch,
+eingerückter Quelltext und drei Backticks auf einer eigenen Abschlusszeile.
+Zeilenumbrüche werden im JSON als `\n` kodiert. Trenne Prosa und Code und füge
+keine künstlichen Leerzeilen zwischen jede Codezeile ein. Verwende keine HTML-Tags
+für die Darstellung. In ausführbare coding.files, written mit input:"code" und
+Tests gehört dagegen reiner Quelltext bzw. der erwartete Text ohne Codezäune.
+
 ## Prüfung vor der Ausgabe
 
 1. Prüfe alle Pflichtfelder, Datentypen, IDs, Verweise, Mengen- und Textgrenzen. Verwende bei mehrzeiligen Strings `\n` und verdopple in JSON jeden literalen Backslash. Für sichtbare Formeln im Fließtext nutze nach dem JSON-Parsing `\(…\)` oder `\[…\]` als Delimiter, beispielsweise `"\\(x^2\\)"` im JSON.
@@ -174,7 +210,11 @@ Nutze diese Felder nur, wenn sie zum Quellmaterial und Lernziel passen.
 4. Löse jeden reservierten Fall verdeckt. Vergleiche ihn mit sämtlichen früheren Fällen und Rückmeldungen. Könnte man eine frühere Antwort kopieren oder bloß Zahlen austauschen? Fehlt die entscheidende Handlung des Lernziels? Ersetze solche Fälle vor der Ausgabe. Teile einen kurzen Stoff nur dann in mehrere Lernziele, wenn jedes eine eigene prüfbare Leistung trägt.
 5. Prüfe den Lernweg aus Sicht einer Person, die das Material erst erarbeitet: Kann sie nach Erklärung und Beispiel erkennen, was die Begriffe bedeuten, warum das Vorgehen funktioniert und wie sie mit der ersten Übung beginnt? Ist jede später verlangte Regel oder Teilfertigkeit vorher vermittelt? Ist jede Frage auch ohne Nachbaraufgabe verständlich, mit allen Daten und eindeutigem Antwortformat? Ergänze fehlende Erklärungen vor der Aufgabe und nötigen Fallkontext direkt in der Frage. Prüfe erneut, dass dabei keine Antwort oder reservierte Transferentscheidung vorweggenommen wird.
 6. Prüfe bei Code-Lernzielen den gewählten Nachweisweg: kein gleichzeitiges `coding` und `written` in einer Aktivität; sobald `coding` im Lernziel vorkommt, enthalten alle `checks` und vorhandenen `reviewChecks` ebenfalls `coding`. Bei rein schriftlicher KI-Codeprüfung enthält jeder Check `written.input:"code"` und `written.language`.
-7. Gib nur das fertige JSON-Objekt ohne Begleittext aus.
+7. Prüfe die Passung zwischen Lernziel und Nachweis: Erfordert die Aufgabe die
+   entscheidende Leistung oder lässt sie sich über sichtbare Antworten lösen, ohne
+   diese Leistung zu beherrschen? Sind notwendige Erklärungs- und Code-Nachweise
+   im erlaubten Format abgedeckt? Behaupte keine stärkere Kompetenz als geprüft.
+8. Gib nur das fertige JSON-Objekt ohne Begleittext aus.
 
 Quellmaterial
 [Hier Material einfügen]

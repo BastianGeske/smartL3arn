@@ -9,13 +9,14 @@ export class SupplementError extends Error {
 }
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 export const supplementSource = (deck: Deck): string => JSON.stringify(deck.cards.map(({ id, front, back, task }) => ({ id, front, back, task })))
-export interface SupplementChange { before?: Card; after: Card }
+export type SupplementChange = { before: Card; after?: Card } | { before?: undefined; after: Card }
 export interface SupplementPlan {
   source: string
   cards: Card[]
   changes: SupplementChange[]
   added: number
   updated: number
+  deleted: number
   unchanged: number
 }
 
@@ -36,6 +37,7 @@ export function planJsonSupplement(deck: Deck, payload: unknown, libraryCardCoun
   const additions: Card[] = []
   const addedIds = new Set<string>()
   const replacements = new Map<string, Card>()
+  const deletions = new Set<string>()
   const changes: SupplementChange[] = []
   let unchanged = 0
   for (const row of rows) {
@@ -48,6 +50,14 @@ export function planJsonSupplement(deck: Deck, payload: unknown, libraryCardCoun
     const key = before ? `id:${before.id}` : hasId ? `id:${row.id}` : `front:${row.front}`
     if (seen.has(key)) throw new SupplementError('supplement.duplicate')
     seen.add(key)
+    if (Object.prototype.hasOwnProperty.call(row, 'delete')) {
+      if (row.delete !== true || !hasId || Object.keys(row).some(key => !['id', 'delete'].includes(key))) throw new SupplementError('supplement.invalidDeletion')
+      // A repeated import must not fail because a deletion was already applied.
+      if (!before) { unchanged++; continue }
+      deletions.add(before.id)
+      changes.push({ before })
+      continue
+    }
     // An omitted field preserves content; null explicitly removes a task.
     const content = {
       ...(hasId ? { id: row.id } : {}),
@@ -71,11 +81,11 @@ export function planJsonSupplement(deck: Deck, payload: unknown, libraryCardCoun
         if (hasId) throw new SupplementError('supplement.duplicate')
         normalized = normalizeDeck({ cards: [{ ...content, id: undefined }] }, { today: todayStr() }).cards[0]!
       }
-      if (libraryCardCount + additions.length >= MAX_CARDS) throw new SupplementError('supplement.cardLimit')
       additions.push(normalized)
       addedIds.add(normalized.id)
       changes.push({ after: normalized })
     }
   }
-  return { source: supplementSource(deck), cards: [...deck.cards.map(card => replacements.get(card.id) || card), ...additions], changes, added: additions.length, updated: replacements.size, unchanged }
+  if (libraryCardCount - deletions.size + additions.length > MAX_CARDS) throw new SupplementError('supplement.cardLimit')
+  return { source: supplementSource(deck), cards: [...deck.cards.filter(card => !deletions.has(card.id)).map(card => replacements.get(card.id) || card), ...additions], changes, added: additions.length, updated: replacements.size, deleted: deletions.size, unchanged }
 }

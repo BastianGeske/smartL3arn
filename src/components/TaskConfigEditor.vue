@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { computed, shallowRef } from 'vue'
+import { relativePercent } from '../../shared/tasks.mjs'
 import GenerationEditor from './GenerationEditor.vue'
 import TaskQualityHints from './TaskQualityHints.vue'
 import type { TaskQualityHint } from '../domain/taskQuality'
 import AppIcon from './AppIcon.vue'
 import { useI18n } from '../i18n'
 import type { CalculationAnswer, TaskDefinition } from '../domain/types'
-import { calculationLabel } from '../domain/tasks'
+import { calculationLabel, numberRuleHint } from '../domain/tasks'
 import { genId } from '../domain/importExport'
 import MathInput from './MathInput.vue'
 import WorkingSteps from './WorkingSteps.vue'
@@ -20,6 +22,27 @@ function changeFormat(event: Event) {
   const kind = (event.target as HTMLSelectElement).value as CalculationAnswer['kind']
   delete task.value.generation
   task.value.answer = kind === 'number' ? { kind, value: '' } : kind === 'fraction' ? { kind, numerator: '', denominator: '' } : kind === 'quantity' ? { kind, pairs: [{ value: '', unit: '' }] } : { kind, value: '' }
+}
+const editingAbsolute = shallowRef<CalculationAnswer>()
+const numberMode = computed(() => {
+  if (task.value.kind !== 'calculation' || task.value.answer.kind !== 'number') return
+  const a = task.value.answer
+  if (a.decimals !== undefined) return 'decimals'
+  if (a.significant !== undefined) return 'significant'
+  if (a.relativeTolerance !== undefined) return 'relativeTolerance'
+  if (a.tolerance !== undefined) return task.value.generation && a.tolerance === '0' && editingAbsolute.value !== a ? 'exact' : 'tolerance'
+  return task.value.generation ? 'automatic' : 'exact'
+})
+function changeNumberMode(event: Event) {
+  if (task.value.kind !== 'calculation' || task.value.answer.kind !== 'number') return
+  const mode = (event.target as HTMLSelectElement).value
+  const a = task.value.answer
+  delete a.decimals; delete a.significant; delete a.relativeTolerance; delete a.tolerance
+  editingAbsolute.value = mode === 'tolerance' ? a : undefined
+  if (mode === 'decimals') a.decimals = 2
+  if (mode === 'significant') a.significant = 3
+  if (mode === 'relativeTolerance') a.relativeTolerance = '0.01'
+  if (mode === 'tolerance' || (mode === 'exact' && task.value.generation)) a.tolerance = '0'
 }
 function correct(id: string, checked: boolean) {
   if (task.value.kind !== 'single_choice' && task.value.kind !== 'multiple_choice') return
@@ -68,7 +91,31 @@ function addItem() {
         <button class="btn btn-secondary btn-sm" type="button" :disabled="task.answer.pairs.length >= 50" @click="task.answer.pairs.push({ value: '', unit: '' })">{{ t('task.addPair') }}</button>
       </template>
       <label v-if="task.answer.kind === 'fraction'"><input v-model="task.answer.reduced" type="checkbox" />{{ t('task.reduced') }}</label>
-      <template v-if="task.answer.kind === 'number' || task.answer.kind === 'quantity'"><label class="field-label" for="task-tolerance">{{ t('task.tolerance') }}</label><input id="task-tolerance" class="input" inputmode="decimal" :value="task.answer.tolerance || ''" :placeholder="task.generation ? '0,000000001' : '0'" maxlength="2048" @input="task.answer.tolerance = ($event.target as HTMLInputElement).value || undefined" /><p class="field-hint">{{ t('task.toleranceHint') }}</p></template>
+      <template v-if="task.answer.kind === 'number'">
+        <label class="field-label" for="task-number-mode">{{ t('task.numberMode') }}</label>
+        <select id="task-number-mode" class="select" :value="numberMode" @change="changeNumberMode">
+          <option v-if="task.generation" value="automatic">{{ t('task.automatic') }}</option>
+          <option value="exact">{{ t('task.exact') }}</option>
+          <option value="tolerance">{{ t('task.absolute') }}</option>
+          <option value="relativeTolerance">{{ t('task.relative') }}</option>
+          <option value="decimals">{{ t('task.decimals') }}</option>
+          <option value="significant">{{ t('task.significant') }}</option>
+        </select>
+        <label v-if="numberMode === 'tolerance'">{{ t('task.absolute') }}
+          <input id="task-tolerance" v-model="task.answer.tolerance" class="input" inputmode="decimal" maxlength="2048" />
+        </label>
+        <label v-else-if="task.answer.relativeTolerance !== undefined">{{ t('task.relative') }} (%)
+          <input class="input" inputmode="decimal" maxlength="2047" :value="relativePercent(task.answer.relativeTolerance)" @input="task.answer.relativeTolerance = ($event.target as HTMLInputElement).value + '%'" />
+        </label>
+        <label v-else-if="task.answer.decimals !== undefined">{{ t('task.decimals') }}
+          <input v-model.number="task.answer.decimals" class="input" type="number" min="0" max="15" />
+        </label>
+        <label v-else-if="task.answer.significant !== undefined">{{ t('task.significant') }}
+          <input v-model.number="task.answer.significant" class="input" type="number" min="1" max="15" />
+        </label>
+        <p v-if="numberRuleHint(task.answer)" class="field-hint">{{ numberRuleHint(task.answer) }}</p>
+      </template>
+      <template v-else-if="task.answer.kind === 'quantity'"><label class="field-label" for="task-tolerance">{{ t('task.tolerance') }}</label><input id="task-tolerance" class="input" inputmode="decimal" :value="task.answer.tolerance || ''" :placeholder="task.generation ? '0,000000001' : '0'" maxlength="2048" @input="task.answer.tolerance = ($event.target as HTMLInputElement).value || undefined" /><p class="field-hint">{{ t('task.toleranceHint') }}</p></template>
       <GenerationEditor v-model="task" :front="front || ''" />
       <details class="task-details"><summary>{{ t('task.solutionSteps') }}</summary><WorkingSteps :model-value="task.solutionSteps || []" :label="t('task.solutionSteps')" :disabled="disabled" @update:model-value="task.solutionSteps = $event" /></details>
     </template>

@@ -53,8 +53,8 @@ const mobileAi: AiBridge = {
       if (scope === 'answer_and_working' && (!verdicts.includes(parsed?.working?.verdict)
         || typeof parsed?.working?.feedback !== 'string' || !parsed.working.feedback.trim())) return { ok: false, reason: 'invalid-response' }
       return { ok: true, result: { verdict: parsed.verdict,
-        feedback: parsed.feedback.trim().slice(0, 240), model: response.body?.model,
-        ...(scope === 'answer_and_working' ? { working: { verdict: parsed.working.verdict, feedback: parsed.working.feedback.trim().slice(0, 240) } } : {}) } }
+        feedback: parsed.feedback.trim(), model: response.body?.model,
+        ...(scope === 'answer_and_working' ? { working: { verdict: parsed.working.verdict, feedback: parsed.working.feedback.trim() } } : {}) } }
     } catch { return { ok: false, reason: 'invalid-response' } }
   },
 }

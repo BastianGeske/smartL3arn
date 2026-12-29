@@ -7,8 +7,8 @@
 1. Click **New Deck**, give it a name.
 2. Click **Browse** on the deck, then **+ Add Card** to add cards (or use **Import TXT / CSV** at the top to bulk-import).
 3. From Home, click **Study (n)** to start a standard session, or click **Smart Study** in the header for a configurable session.
-4. Press **Space** / **Enter** or click **Reveal answer**; rate the card with the four buttons or keys **1**-**4**.
-5. Open **Preferences** (**Einstellungen**) to change language or appearance. Open **API Usage** (**API-Verbrauch**) to inspect recorded AI requests.
+4. Press **Space** / **Enter** or click **Reveal answer**; rate the card with the four buttons, or focus a rating button with **Tab** and use keys **1**-**4**.
+5. Open **Preferences** (**Einstellungen**) to change language or appearance and manage the AI key and connection. Open **API Usage** (**API-Verbrauch**) to inspect recorded AI requests.
 
 ## Guided learning paths
 
@@ -53,7 +53,11 @@ Each technique can be toggled independently in Smart Study setup. Preferences (s
 
 The result shows the compact question, a verdict with its evaluation source, your answer and the reference answer, then feedback. The answers appear side by side from 900 px and stack on smaller screens. Reference prose uses a 17 px reading layout; structured solutions and formulas retain their own presentation.
 
-The optional **Why is this correct?** section starts collapsed unless an explanation is already saved. Rating buttons stay reachable at the bottom while scrolling. Incorrect results visually recommend Again, correct results Good, and partial results Hard; this is a suggestion, not an applied rating. You can always choose any rating yourself. The numeric shortcuts remain available outside editable fields.
+The optional **Why is this correct?** section starts collapsed unless an explanation is already saved. Rating buttons stay reachable at the bottom while scrolling. Incorrect results visually recommend Again, correct results Good, and partial results Hard; this is a suggestion, not an applied rating. You can always choose any rating yourself. The numeric shortcuts are available while a rating button has focus. Use Tab to reach a rating, then press 1–4.
+
+**Undo last rating** is available in both learning modes until the next rating or until you leave the session, including on the completion screen. It restores the previous card and its scheduling, history and statistics. It also restores the same generated question and Smart Study feedback. Unrated input on the following card is discarded. Undo is kept only for the open session. After the time limit, undo removes the rating while keeping completion or the Pomodoro break and its original clock.
+
+Select local or AI answer assessment in session setup. Manage keys and test the connection under **Preferences → AI management**; saving a key does not change the selected assessment mode.
 
 ### Local answer assessment
 
@@ -97,6 +101,6 @@ FSRS-5 includes same-day stability updates and damped difficulty changes with th
 
 | Key | Action |
 |---|---|
-| 1 / 2 / 3 / 4 | Rate Again / Hard / Good / Easy (disabled while an input or textarea is focused) |
+| 1 / 2 / 3 / 4 | Rate Again / Hard / Good / Easy while a rating button has focus |
 
-Standard Study shortcuts apply when focus is outside buttons, inputs, textareas, selects, and editable cells. **Enter** submits the deck-name dialog; **Escape** closes an editor dialog.
+In both modes, **1**-**4** only rate a card while a rating button has focus; modifier combinations do not rate cards. Standard Study's **Space** / **Enter** card-flip shortcuts apply when focus is outside buttons, inputs, textareas, selects, and editable cells. **Enter** submits the deck-name dialog; **Escape** closes an editor dialog.

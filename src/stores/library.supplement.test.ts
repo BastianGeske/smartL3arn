@@ -81,3 +81,18 @@ it('rechecks the library card limit when applying a still-current target preview
   await expect(library.applyJsonSupplement('deck', payload, plan.source)).rejects.toMatchObject({ key: 'supplement.cardLimit' })
   expect(repo.save).not.toHaveBeenCalled()
 })
+
+it('deletes only targeted cards and their statistics in one successful save', async () => {
+  const { library } = await setup()
+  const before = JSON.parse(JSON.stringify(library.decks[0]))
+  const deletion = [{ id: 'card', delete: true }]
+  const plan = planJsonSupplement(library.decks[0]!, deletion)
+  repo.save.mockRejectedValueOnce(new Error('Disk full'))
+  await expect(library.applyJsonSupplement('deck', deletion, plan.source)).rejects.toThrow('Disk full')
+  expect(library.decks[0]).toEqual(before)
+  await library.applyJsonSupplement('deck', deletion, plan.source)
+  expect(library.decks[0]!.cards).toEqual([])
+  expect(library.decks[0]!.cardStats).toEqual({})
+  expect(library.decks[0]!.sessions).toEqual(before.sessions)
+  expect(repo.save).toHaveBeenCalledTimes(2)
+})

@@ -173,7 +173,7 @@ async function exportAll(): Promise<void> {
             <AppIcon :name="bestStreak > 0 ? 'flame' : 'clock-3'" />
           </span>
           <div>
-            <strong>{{ bestStreak > 0 ? t('common.daysShort', { count: bestStreak }) : (nextReview ? formatDateLabel(nextReview) : t('library.clear')) }}</strong>
+            <strong>{{ bestStreak > 0 ? t('common.daysShort', { count: bestStreak }) : (totalDue ? t('library.reviewToday') : nextReview ? formatDateLabel(nextReview) : t('library.notScheduled')) }}</strong>
             <span>{{ bestStreak > 0 ? t('library.bestStreak') : t('library.nextReview') }}</span>
           </div>
         </div>

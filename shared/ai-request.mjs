@@ -46,7 +46,7 @@ export function buildEvaluationRequest(input, model) {
     }
     const workingSchema = { type: 'object', properties: {
       verdict: { type: 'string', enum: [...VERDICTS] },
-      feedback: { type: 'string', maxLength: 240 },
+      feedback: { type: 'string' },
     }, required: ['verdict', 'feedback'], additionalProperties: false }
 
   return { body: {
@@ -66,10 +66,10 @@ export function buildEvaluationRequest(input, model) {
               ...(scope === 'working' ? ['Evaluate only the learner working, independently of whether the final answer is correct. Return its verdict and feedback. Accept other mathematically valid solution methods. If no reference working is supplied, judge the reasoning using the question and reference answer.']
                 : scope === 'answer_and_working' ? ['Evaluate the final answer independently of the working. Also return a separate working object with its own verdict and feedback. Accept other mathematically valid solution methods. If no reference working is supplied, judge the reasoning using the question and reference answer.'] : []),
               input?.language === 'de'
-                ? 'Write concise feedback in German, at most 240 characters.'
+                ? 'Write concise feedback in German, one to three complete sentences.'
                 : input?.language === 'en'
-                  ? 'Write concise feedback in English, at most 240 characters.'
-                  : 'Write concise feedback in the language of the question, at most 240 characters.',
+                  ? 'Write concise feedback in English, one to three complete sentences.'
+                  : 'Write concise feedback in the language of the question, one to three complete sentences.',
             ].join(' '),
           },
           { role: 'user', content: JSON.stringify(context) },
@@ -90,7 +90,6 @@ export function buildEvaluationRequest(input, model) {
                 },
                 feedback: {
                   type: 'string',
-                  maxLength: 240,
                   description: 'Brief explanation of the verdict.',
                 },
               },

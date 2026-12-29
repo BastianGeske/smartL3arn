@@ -3,7 +3,7 @@ import AppIcon from './AppIcon.vue'
 import { computed, useId, watch, ref } from 'vue'
 import { useI18n } from '../i18n'
 import type { StudyResponse, TaskDefinition, TaskItem } from '../domain/types'
-import { shuffled, fieldValue } from '../domain/tasks'
+import { shuffled, fieldValue, numberRuleHint } from '../domain/tasks'
 import MathContent from './MathContent.vue'
 import MathInput from './MathInput.vue'
 import NumberInput from './NumberInput.vue'
@@ -72,7 +72,7 @@ function keydown(event: KeyboardEvent) {
       <label class="field-label" :for="answer.kind === 'formula' ? undefined : id">{{ t('task.result') }}</label>
       <MathInput v-if="answer.kind === 'formula'" :model-value="modelValue.kind === 'text' ? modelValue.value : ''" :disabled="disabled" :label="t('task.result')" @update:model-value="text" @submit="emit('submit')" />
       <template v-else-if="answer.kind === 'fraction'">
-        <div class="task-row-actions" role="group" :aria-label="t('task.answerFormat')"><button class="segment-button" :class="{ 'is-selected': modelValue.kind === 'fraction' }" type="button" :disabled="disabled" @click="fractionMode('fraction')">{{ t('task.format.fraction') }}</button><button class="segment-button" :class="{ 'is-selected': modelValue.kind === 'text' }" type="button" :disabled="disabled" @click="fractionMode('text')">{{ t('task.decimal') }}</button></div>
+        <div class="task-row-actions" role="group" :aria-label="t('task.answerFormat')"><button class="segment-button" :class="{ 'is-selected': modelValue.kind === 'fraction' }" type="button" :disabled="disabled" :aria-pressed="modelValue.kind === 'fraction'" @click="fractionMode('fraction')">{{ t('task.format.fraction') }}</button><button class="segment-button" :class="{ 'is-selected': modelValue.kind === 'text' }" type="button" :disabled="disabled" :aria-pressed="modelValue.kind === 'text'" @click="fractionMode('text')">{{ t('task.decimal') }}</button></div>
         <div v-if="modelValue.kind === 'fraction'" class="fraction-input">
           <NumberInput :input-id="id" :model-value="modelValue.numerator" :disabled="disabled" integer :label="t('task.numerator')" :placeholder="t('task.numerator')" @update:model-value="emit('update:modelValue', { ...modelValue, numerator: $event })" />
           <span class="fraction-rule" />
@@ -85,6 +85,7 @@ function keydown(event: KeyboardEvent) {
         <input class="input" :value="modelValue.unit" :disabled="disabled" :aria-label="t('task.unit')" :placeholder="t('task.unit')" maxlength="120" @input="emit('update:modelValue', { ...modelValue, unit: ($event.target as HTMLInputElement).value })" />
       </div>
       <NumberInput v-else :input-id="id" :model-value="modelValue.kind === 'text' ? modelValue.value : ''" :disabled="disabled" :label="t('task.result')" @update:model-value="text" />
+      <p v-if="answer.kind === 'number' && numberRuleHint(answer)" class="field-hint">{{ numberRuleHint(answer) }}</p>
     </template>
     <fieldset v-else-if="task.kind === 'single_choice' || task.kind === 'multiple_choice'" class="task-choices"><legend class="field-label">{{ t('smart.yourAnswer') }}</legend><label v-for="option in options" :key="option.id" class="task-choice"><input :type="task.kind === 'single_choice' ? 'radio' : 'checkbox'" :name="id" :checked="modelValue.kind === 'selection' && modelValue.ids.includes(option.id)" :disabled="disabled" @change="select(option.id, ($event.target as HTMLInputElement).checked)" /><MathContent :text="option.text" /></label></fieldset>
     <fieldset v-else-if="task.kind === 'true_false'" class="task-choices"><legend class="field-label">{{ t('smart.yourAnswer') }}</legend><label v-for="value in [true, false]" :key="String(value)" class="task-choice"><input type="radio" :name="id" :checked="modelValue.kind === 'boolean' && modelValue.value === value" :disabled="disabled" @change="emit('update:modelValue', { kind: 'boolean', value })" />{{ t(value ? 'task.true' : 'task.false') }}</label></fieldset>

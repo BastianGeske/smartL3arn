@@ -1,3 +1,4 @@
+import { BrowserStorage } from '../services/storage/browserStorage'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -12,18 +13,19 @@ let pinia: ReturnType<typeof createPinia>
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
   localStorage.clear()
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
   pinia = createPinia()
   setActivePinia(pinia)
 })
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; disposePinia(pinia); vi.restoreAllMocks() })
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ''; disposePinia(pinia); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 async function mountView(deckId: string) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', component: { template: '<div>Library</div>' } },
     { path: '/study/:deckId', component: StudyView },
   ] })
   await router.push(`/study/${deckId}`)
-  wrapper = mount(StudyView, { global: { plugins: [pinia, router], stubs: {
-    AppIcon: true, StudyHeader: true, StudyCardBody: true, StudyRatingButtons: true, StudyCompletion: true,
+  wrapper = mount(StudyView, { attachTo: document.body, global: { plugins: [pinia, router], stubs: {
+    AppIcon: true, StudyCardBody: true,
   } } })
   await flushPromises()
 }
@@ -69,4 +71,68 @@ it('resumes a large intact queue using one card-index pass', async () => {
   expect(map).toHaveBeenCalledOnce()
   // The upcoming-date computed may make one scan; it must not scan per queue entry.
   expect(some.mock.calls.length).toBeLessThanOrEqual(1)
+})
+
+it('only rates within the focused rating group and focuses the final heading', async () => {
+  const library = useLibraryStore()
+  const deck = await library.createDeck('Keyboard')
+  await library.addCard(deck.id, 'Question', 'Answer')
+  await mountView(deck.id)
+  const study = useStudyStore()
+  study.flip()
+  await flushPromises()
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }))
+  expect(study.sessionStats.reviewed).toBe(0)
+  const button = wrapper!.get('.rating-buttons button')
+  ;(button.element as HTMLButtonElement).focus()
+  await button.trigger('keydown', { key: '4', ctrlKey: true })
+  expect(study.sessionStats.reviewed).toBe(0)
+  await button.trigger('keydown', { key: '4' })
+  await flushPromises()
+  expect(study.complete).toBe(true)
+  expect(study.sessionStats.reviewed).toBe(1)
+  expect(document.activeElement).toBe(wrapper!.get('.completion-title').element)
+})
+
+it('undoes from completion, restores the answer and focuses a rating button', async () => {
+  const library = useLibraryStore()
+  const deck = await library.createDeck('Undo')
+  await library.addCard(deck.id, 'Question', 'Answer')
+  await mountView(deck.id)
+  const study = useStudyStore()
+  study.flip(); await study.rate(2); await flushPromises()
+  expect(wrapper!.find('.completion-title').exists()).toBe(true)
+  await wrapper!.get('.study-undo-rating').trigger('click'); await flushPromises()
+  expect(study.sessionStats.reviewed).toBe(0)
+  expect(study.flipped).toBe(true)
+  expect(wrapper!.find('.completion-title').exists()).toBe(false)
+  await vi.waitFor(() => expect(document.activeElement).toBe(wrapper!.get('.rating-button').element))
+  expect(wrapper!.get('.study-rating-notice').attributes('role')).toBe('status')
+  expect(wrapper!.get('.study-rating-notice').text()).not.toBe('')
+  expect(wrapper!.find('.study-undo-rating').exists()).toBe(false)
+  await study.rate(2)
+  expect(study.canUndoRating).toBe(true)
+  wrapper!.unmount(); wrapper = undefined
+  expect(study.canUndoRating).toBe(false)
+})
+
+it('does not move focus into another view when undo finishes after unmounting', async () => {
+  const library = useLibraryStore()
+  const deck = await library.createDeck('Undo navigation')
+  await library.addCard(deck.id, 'Question', 'Answer')
+  await mountView(deck.id)
+  const study = useStudyStore()
+  study.flip(); await study.rate(2); await flushPromises()
+  let release!: () => void
+  vi.spyOn(BrowserStorage.prototype, 'save').mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  await wrapper!.get('.study-undo-rating').trigger('click')
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+  wrapper!.unmount(); wrapper = undefined
+  const unrelatedRating = document.createElement('button'); unrelatedRating.className = 'rating-button'
+  const target = document.createElement('button')
+  document.body.append(unrelatedRating, target); target.focus()
+  release(); await flushPromises()
+  await vi.waitFor(() => expect(study.ratingBusy).toBe(false))
+  await flushPromises()
+  expect(document.activeElement).toBe(target)
 })

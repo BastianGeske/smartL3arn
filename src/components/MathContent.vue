@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import katex from 'katex'
 import { DOLLAR_MATH_SOURCE } from '../../shared/math-notation.mjs'
 import 'katex/dist/katex.min.css'
 import { useI18n } from '../i18n'
+import { contentBlocks } from '../domain/contentBlocks'
+const CodeBlock = defineAsyncComponent(() => import('./CodeBlock.vue').then(module => module.default))
 const props = defineProps<{ text: string; formula?: boolean; block?: boolean; formatBold?: boolean }>()
 const { t } = useI18n()
-type Segment = { text: string; html?: string; error?: boolean; block?: boolean }
+type Segment = { text: string; html?: string; error?: boolean; block?: boolean; code?: boolean; language?: string }
 type Group = { segments: Segment[]; bold?: boolean }
 
 const mathPattern = /\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/g
@@ -18,9 +20,9 @@ function math(text: string, block: boolean): Segment {
   catch { return { text, block, error: true } }
 }
 
-const groups = computed<Group[]>(() => {
+function proseGroups(source: string): Group[] {
   const { formula, block, formatBold } = props
-  const text = formula ? props.text : props.text.replace(dollarPattern, (_, display, inline) => display !== undefined ? `\\[${display}\\]` : `\\(${inline}\\)`)
+  const text = formula ? source : source.replace(dollarPattern, (_, display, inline) => display !== undefined ? `\\[${display}\\]` : `\\(${inline}\\)`)
   if (formula) return [{ segments: [math(text, Boolean(block))] }]
 
   let plain: Segment[] = []
@@ -63,7 +65,11 @@ const groups = computed<Group[]>(() => {
   preserveUnclosedMarker()
   if (start < text.length) plain.push({ text: text.slice(start) })
   return result
-})
+}
+const groups = computed<Group[]>(() => props.formula ? proseGroups(props.text)
+  : contentBlocks(props.text).flatMap(block => block.kind === 'code'
+    ? [{ segments: [{ text: block.text, code: true, language: block.language }] }]
+    : proseGroups(block.text)))
 const hasError = computed(() => groups.value.some(group => group.segments.some(segment => segment.error)))
 </script>
 <template>
@@ -71,7 +77,8 @@ const hasError = computed(() => groups.value.some(group => group.segments.some(s
     <component :is="group.bold ? 'strong' : 'span'" v-for="(group, i) in groups" :key="i">
       <template v-for="(segment, j) in group.segments" :key="j">
         <!-- Only KaTeX-generated, untrusted-mode HTML is inserted. Plain content is escaped by Vue. -->
-        <span v-if="segment.html" :class="{ 'math-display': segment.block }" v-html="segment.html" />
+        <CodeBlock v-if="segment.code" :text="segment.text" :language="segment.language" />
+        <span v-else-if="segment.html" :class="{ 'math-display': segment.block }" v-html="segment.html" />
         <span v-else :class="{ 'math-source-error': segment.error }" :title="segment.error ? t('task.mathError') : undefined">{{ segment.text }}</span>
       </template>
     </component>

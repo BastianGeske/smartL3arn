@@ -15,12 +15,17 @@ const settle = async () => { await nextTick(); await nextTick() }
 
 test('Escape closes the menu and restores focus to its trigger', async () => {
   const wrapper = menu()
+  expect(wrapper.get('button').attributes('aria-haspopup')).toBeUndefined()
   await wrapper.get('button').trigger('click'); await settle()
   expect(wrapper.get('button').attributes('aria-expanded')).toBe('true')
+  const panel = document.getElementById(wrapper.get('button').attributes('aria-controls')!)!
+  expect(panel.getAttribute('role')).toBe('group')
+  expect(panel.getAttribute('aria-label')).toBe('Actions')
   expect(document.activeElement?.id).toBe('first-action')
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await settle()
   expect(document.querySelector('.floating-menu')).toBeNull()
+  expect(wrapper.get('button').attributes('aria-controls')).toBeUndefined()
   expect(document.activeElement).toBe(wrapper.get('button').element)
 })
 test('an outside pointer closes the menu', async () => {

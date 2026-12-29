@@ -204,4 +204,11 @@ const functions = ['sqrt(', 'sin(', 'cos(', 'tan(', 'ln(', 'log(', 'pi', 'e']
 @media (max-width: 1099px) { .path-layout:has(> .study-workspace) > .path-topic-navigation { grid-column: 1; } }
 .study-shell:has(.study-workspace.is-open) { width: min(100%, 1440px); }
 .smart-study-main:has(.study-workspace.is-open) { max-width: 1440px; width: 100%; }
+@media (min-width: 1100px) {
+  .smart-study-shell:has(.study-workspace) { width: min(100%, 1440px); }
+  .smart-study-main > .study-workspace:not(.is-open) { display: grid; grid-template-columns: minmax(360px, 1fr) 220px; gap: 24px; }
+  .smart-study-main > .study-workspace > .study-workspace-content { position: relative; }
+  .smart-study-main > .study-workspace > .study-workspace-content > .workspace-toggle { position: absolute; top: 0; left: calc(100% + 24px); margin: 0; white-space: nowrap; }
+  .smart-study-main > .study-workspace.is-open > .study-workspace-content > .workspace-toggle { display: none; }
+}
 </style>

@@ -89,3 +89,13 @@ it('accepts unrounded large results within the generated rounding bound and pres
   if (exact.kind !== 'calculation') throw Error()
   expect(generateTask(exact, '{a}', 99).task.answer).toHaveProperty('tolerance', '0')
 })
+
+it.each([{ decimals: 0 }, { significant: 3 }, { relativeTolerance: '0.01' }])('keeps %o instead of adding automatic tolerance', rule => {
+  const task = normalizeTask({ ...template, answer: { ...template.answer, ...rule } }, '')
+  if (task.kind !== 'calculation') throw Error()
+  for (let seed = 0; seed < 32; seed++) {
+    const { answer } = generateTask(task, '', seed).task
+    expect(answer).toMatchObject(rule)
+    expect(answer).not.toHaveProperty('tolerance')
+  }
+})

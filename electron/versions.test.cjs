@@ -87,3 +87,31 @@ test('build:all lifecycle prepares the version once for all targets', async cont
   const updated = JSON.parse(await fs.readFile(path.join(root, 'package.json')))
   assert.equal(updated.version, '1.0.4'); assert.equal(updated.nativeBuildNumber, 3)
 })
+
+
+test('uses the requested next release version once and synchronizes every platform', async context => {
+  const root = await fixture(context)
+  const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json')))
+  pkg.nextReleaseVersion = '1.1.0'
+  await fs.writeFile(path.join(root, 'package.json'), JSON.stringify(pkg))
+  await syncVersions({ root })
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'package.json'))).nextReleaseVersion, '1.1.0')
+  const result = await syncVersions({ root, prepare: true })
+  assert.equal(result.version, '1.1.0')
+  assert.equal(result.nativeBuildNumber, 3)
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'package.json'))).nextReleaseVersion, undefined)
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'package-lock.json'))).packages[''].version, '1.1.0')
+  assert.match(await fs.readFile(path.join(root, 'android/app/build.gradle'), 'utf8'), /versionName "1.1.0"/)
+  assert.equal((await fs.readFile(path.join(root, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8')).match(/MARKETING_VERSION = 1.1.0;/g).length, 2)
+  assert.equal((await syncVersions({ root, prepare: true })).version, '1.1.1')
+})
+test('rejects invalid next release targets without changing any version files', async context => {
+  const root = await fixture(context)
+  for (const nextReleaseVersion of ['1.0.3', '1.0.2', '1.0', '1.1.0-beta', 110]) {
+    await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ version: '1.0.3', nativeBuildNumber: 2, nextReleaseVersion }))
+    const names = ['package.json', 'package-lock.json', 'android/app/build.gradle', 'ios/App/App.xcodeproj/project.pbxproj']
+    const before = await Promise.all(names.map(name => fs.readFile(path.join(root, name), 'utf8')))
+    await assert.rejects(syncVersions({ root, prepare: true }), /nextReleaseVersion/)
+    assert.deepEqual(await Promise.all(names.map(name => fs.readFile(path.join(root, name), 'utf8'))), before)
+  }
+})

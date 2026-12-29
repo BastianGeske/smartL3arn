@@ -30,10 +30,6 @@ const aiStatus = ref<{
   credentialSource: 'environment' | 'bundled' | 'stored' | null
   model?: string
 }>({ available: Boolean(ai), configured: false, credentialSource: null })
-const apiKey = ref('')
-const aiBusy = ref(false)
-const aiTesting = ref(false)
-const aiResponseTime = ref<number | null>(null)
 const aiLoading = ref(Boolean(ai))
 const aiMessage = ref<TranslationKey | ''>('')
 
@@ -82,18 +78,6 @@ const durations: { value: number; label: TranslationKey }[] = [
   { value: 0, label: 'common.noLimit' },
 ]
 
-const aiFailureMessages: Record<string, TranslationKey> = {
-  'not-configured': 'ai.notConfigured',
-  auth: 'ai.auth',
-  forbidden: 'ai.forbidden',
-  credits: 'ai.credits',
-  'model-unavailable': 'ai.modelUnavailable',
-  'rate-limit': 'ai.rateLimit',
-  timeout: 'ai.timeout',
-  'secure-storage-unavailable': 'ai.secureStorage',
-  unavailable: 'ai.unavailable',
-}
-
 onMounted(async () => {
   settings.smartConfig.deckIds = settings.smartConfig.deckIds.filter(
     (id) => Boolean(library.deckById(id)),
@@ -113,81 +97,6 @@ onMounted(async () => {
   }
 })
 
-async function testConnection(): Promise<void> {
-  if (!ai || aiBusy.value || aiLoading.value || !aiStatus.value.configured) return
-  aiBusy.value = true
-  aiTesting.value = true
-  aiResponseTime.value = null
-  aiMessage.value = 'ai.testingConnection'
-  const started = performance.now()
-  try {
-    const result = await ai.testOpenRouterConnection()
-    if (result.ok) {
-      aiResponseTime.value = Math.round(performance.now() - started)
-      aiMessage.value = 'ai.connectionSuccess'
-    } else {
-      aiMessage.value = aiFailureMessages[result.reason || ''] || 'ai.connectionFailed'
-    }
-  } catch {
-    aiMessage.value = 'ai.unavailable'
-  } finally {
-    aiTesting.value = false
-    aiBusy.value = false
-  }
-}
-
-async function saveApiKey(): Promise<void> {
-  const key = apiKey.value.trim()
-  if (!key || !ai) return
-  aiBusy.value = true
-  aiResponseTime.value = null
-  aiMessage.value = 'ai.validating'
-  const result = await ai.saveOpenRouterKey(key).catch(
-    () => ({ ok: false, reason: 'unavailable' }),
-  )
-  aiBusy.value = false
-  if (result.ok) {
-    apiKey.value = ''
-    aiStatus.value = await ai.getAiStatus()
-    settings.setEvaluationMode('openrouter')
-    aiMessage.value = aiStatus.value.credentialSource === 'environment'
-      ? 'ai.savedFallback'
-      : aiStatus.value.credentialSource === 'bundled' ? 'ai.savedBundledFallback' : 'ai.saved'
-  } else {
-    aiMessage.value = aiFailureMessages[result.reason || ''] || 'ai.saveFailed'
-  }
-}
-
-async function removeApiKey(): Promise<void> {
-  if (!ai) return
-  aiBusy.value = true
-  aiResponseTime.value = null
-  const result = await ai.removeOpenRouterKey().catch(
-    () => ({ ok: false, reason: 'unavailable' }),
-  )
-  aiBusy.value = false
-  if (result.ok) {
-    aiStatus.value = await ai.getAiStatus()
-    if (!aiStatus.value.configured) settings.setEvaluationMode('local')
-    aiMessage.value = aiStatus.value.credentialSource === 'environment'
-      ? 'ai.removedFallback'
-      : aiStatus.value.credentialSource === 'bundled' ? 'ai.removedBundledFallback' : 'ai.removed'
-  } else {
-    aiMessage.value = 'ai.removeFailed'
-  }
-}
-async function restoreBuildKey(): Promise<void> {
-  if (!ai?.restoreBuildKey || aiBusy.value) return
-  aiBusy.value = true
-  try {
-    const result = await ai.restoreBuildKey()
-    if (!result.ok) { aiMessage.value = 'ai.saveFailed'; return }
-    aiStatus.value = await ai.getAiStatus()
-    aiMessage.value = aiStatus.value.configured ? 'ai.saved' : 'ai.notConfigured'
-  } catch { aiMessage.value = 'ai.saveFailed' }
-  finally { aiBusy.value = false }
-}
-
 function isSelected(deckId: string): boolean {
   return settings.smartConfig.deckIds.includes(deckId)
 }
@@ -205,8 +114,7 @@ async function start(): Promise<void> {
   if (aiLoading.value) settings.setEvaluationMode('local')
   if (settings.smartConfig.evaluationMode === 'openrouter' && !aiStatus.value.configured) {
     aiMessage.value = 'ai.notConfigured'
-    document.querySelector('#openrouter-key')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    document.querySelector<HTMLInputElement>('#openrouter-key')?.focus()
+    await router.push({ path: '/preferences', hash: '#ai-settings' })
     return
   }
   if (await smart.start()) {
@@ -344,60 +252,11 @@ async function start(): Promise<void> {
                   @click="settings.setEvaluationMode('openrouter')"
                 >{{ t('ai.openrouter') }}</button>
               </div>
-              <template v-if="aiStatus.available">
-                <p class="ai-privacy-note">
-                  {{ t('ai.privacy') }}
-                </p>
-                <p class="ai-privacy-note">{{ t('task.aiPrivacy') }}</p>
-                <p class="ai-privacy-note">{{ t('task.structuredLocal') }}</p>
-                <p v-if="settings.smartConfig.evaluationMode === 'openrouter' && !aiStatus.configured" class="ai-status-message" role="status">{{ t('ai.notConfigured') }}</p>
-                <p v-if="aiStatus.configured" class="ai-status-message">
-                  {{ aiStatus.credentialSource === 'environment'
-                    ? t('ai.environmentKey')
-                    : aiStatus.credentialSource === 'bundled' ? t('ai.bundledKey') : t('ai.storedKey') }}
-                </p>
-                <div class="ai-key-actions">
-                  <button
-                    class="btn btn-secondary btn-sm ai-test-connection"
-                    type="button"
-                    :disabled="aiBusy || aiLoading || !aiStatus.configured"
-                    :aria-busy="aiTesting"
-                    @click="testConnection"
-                  >{{ t(aiTesting ? 'ai.testingConnection' : 'ai.testConnection') }}</button>
-                </div>
-                <p class="ai-privacy-note">{{ t('ai.connectionHint') }}</p>
-                <form class="ai-key-form" @submit.prevent="saveApiKey">
-                  <p v-if="aiStatus.model" class="ai-status-message">{{ t('usage.configured') }} <strong>{{ aiStatus.model }}</strong></p>
-                  <p v-if="aiStatus.credentialSource === 'bundled'" class="ai-privacy-note">{{ t('ai.privateBuildHint') }}</p>
-                  <label class="field-label" for="openrouter-key">
-                    {{ aiStatus.configured ? t('ai.replaceKey') : t('ai.key') }}
-                  </label>
-                  <input
-                    id="openrouter-key"
-                    v-model="apiKey"
-                    class="text-input"
-                    type="password"
-                    autocomplete="off"
-                    :placeholder="t('ai.keyPlaceholder')"
-                    :disabled="aiBusy"
-                  >
-                  <div class="ai-key-actions">
-                    <button class="btn btn-secondary btn-sm" type="submit" :disabled="aiBusy || !apiKey.trim()">
-                      {{ aiBusy ? t('common.wait') : t('ai.validateSave') }}
-                    </button>
-                    <button
-                      v-if="aiStatus.configured"
-                      class="btn btn-quiet btn-sm"
-                      type="button"
-                      :disabled="aiBusy"
-                      @click="removeApiKey"
-                    >{{ t('ai.removeKey') }}</button>
-                    <button v-if="ai?.restoreBuildKey && aiStatus.credentialSource !== 'bundled'" class="btn btn-secondary btn-sm" type="button" :disabled="aiBusy" @click="restoreBuildKey">{{ t('ai.restoreBuildKey') }}</button>
-                  </div>
-                </form>
-              </template>
-              <p v-else-if="!aiMessage" class="ai-privacy-note">{{ t('ai.desktopOnly') }} {{ t('task.structuredLocal') }}</p>
-              <p v-if="aiMessage" class="ai-status-message" role="status">{{ t(aiMessage, { ms: aiResponseTime ?? 0 }) }}</p>
+              <p class="ai-privacy-note">{{ t(settings.smartConfig.evaluationMode === 'local' ? 'ai.localSummary' : 'ai.remoteSummary') }}</p>
+              <p v-if="settings.smartConfig.evaluationMode === 'openrouter'" class="ai-status-message" role="status">{{ t(aiLoading ? 'common.loading' : (aiStatus.configured ? 'ai.configured' : 'ai.notConfigured')) }}</p>
+              <p v-if="aiMessage" class="ai-status-message" role="status">{{ t(aiMessage) }}</p>
+              <p v-else-if="!aiStatus.available" class="ai-privacy-note">{{ t('ai.desktopOnly') }}</p>
+              <RouterLink class="btn btn-secondary btn-sm" :to="{ path: '/preferences', hash: '#ai-settings' }">{{ t('ai.manage') }}</RouterLink>
             </div>
           </section>
         </div>

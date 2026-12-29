@@ -30,6 +30,22 @@ function tolerance(value) {
   if (parseNumeric(result).numerator < 0n) fail('invalidMath')
   return { tolerance: result }
 }
+function numberRule(a) {
+  const keys = ['tolerance', 'relativeTolerance', 'decimals', 'significant'].filter(key => a[key] !== undefined)
+  if (keys.length > 1) fail('invalidMath')
+  const key = keys[0]
+  if (key === 'decimals' || key === 'significant') {
+    if (!Number.isInteger(a[key]) || a[key] < (key === 'decimals' ? 0 : 1) || a[key] > 15) fail('invalidMath')
+    return { [key]: a[key] }
+  }
+  if (key === 'relativeTolerance') {
+    const value = numberValue(a[key])
+    const { numerator, denominator } = parseNumeric(value)
+    if (numerator < 0n) fail('invalidMath')
+    return { relativeTolerance: value.endsWith('%') ? numberValue(ratioText(numerator, denominator)) : value }
+  }
+  return tolerance(a.tolerance)
+}
 export function normalizeTask(value, front) {
   if (!record(value)) fail()
   const task = { kind: value.kind }
@@ -49,7 +65,7 @@ export function normalizeTask(value, front) {
       }
       if (!record(a)) fail()
       switch (a.kind) {
-        case 'number': task.answer = { kind: a.kind, value: numberValue(a.value), ...tolerance(a.tolerance) }; break
+        case 'number': task.answer = { kind: a.kind, value: numberValue(a.value), ...numberRule(a) }; break
         case 'fraction': {
           const numerator = text(a.numerator, 2048), denominator = text(a.denominator, 2048)
           if (fractionValue(numerator, denominator) === null) fail('invalidMath')
@@ -138,7 +154,7 @@ export function taskSolution(task, front) {
       const a = task.answer
       result = a.kind === 'fraction' ? `\\(\\frac{${a.numerator}}{${a.denominator}}\\)`
         : a.kind === 'quantity' ? task.answer.pairs.map(p => `${p.value} ${p.unit}`).join(' / ')
-        : a.kind === 'formula' ? `\\(${a.value}\\)` : a.value
+        : a.kind === 'formula' ? `\\(${a.value}\\)` : roundedNumber(a.value, a) ?? a.value
       if (task.solutionSteps?.length) result += '\n\n' + task.solutionSteps.map(s => s.kind === 'math' ? `\\[${s.value}\\]` : s.value).join('\n')
       break
     }
@@ -195,6 +211,62 @@ export function numericEqual(left, right, tolerance = '0') {
   if (!a || !b || !t || t.numerator < 0n) return false
   const difference = a.numerator * b.denominator - b.numerator * a.denominator
   return (difference < 0n ? -difference : difference) * t.denominator <= t.numerator * a.denominator * b.denominator
+}
+
+function decimalText(coefficient, places) {
+  const sign = coefficient < 0n ? '-' : ''
+  const digits = (coefficient < 0n ? -coefficient : coefficient).toString()
+  if (places <= 0) return sign + digits + '0'.repeat(-places)
+  const padded = digits.padStart(places + 1, '0')
+  return sign + padded.slice(0, -places) + '.' + padded.slice(-places)
+}
+
+function ratioText(n, d) {
+  if (n % d === 0n) return String(n / d)
+  const divisor = d.toString()
+  return /^10+$/.test(divisor) ? decimalText(n, divisor.length - 1).replace(/0+$/, '') : n + '/' + d
+}
+export function relativePercent(value) {
+  if (value.endsWith('%')) return value.slice(0, -1)
+  const parsed = parseNumeric(value)
+  return parsed ? ratioText(parsed.numerator * 100n, parsed.denominator) : value
+}
+
+function roundedNumber(value, { decimals, significant }) {
+  const precision = decimals ?? significant
+  if (!Number.isInteger(precision) || precision < (decimals === undefined ? 1 : 0) || precision > 15) return null
+  const parsed = parseNumeric(value)
+  if (!parsed) return null
+  const { numerator, denominator } = parsed
+  let n = numerator < 0n ? -numerator : numerator, d = denominator
+  let places = decimals
+  if (significant !== undefined) {
+    if (!n) return '0'
+    // Locate the first significant digit without converting the fraction to a float.
+    let order = n.toString().length - d.toString().length
+    if (order >= 0 ? n < d * 10n ** BigInt(order) : n * 10n ** BigInt(-order) < d) order--
+    places = significant - 1 - order
+  }
+  if (places >= 0) n *= 10n ** BigInt(places)
+  else d *= 10n ** BigInt(-places)
+  let rounded = n / d + (2n * (n % d) >= d ? 1n : 0n)
+  if (significant !== undefined && rounded === 10n ** BigInt(significant)) { rounded /= 10n; places-- }
+  return decimalText(numerator < 0n ? -rounded : rounded, places)
+}
+
+export function numberEqual(actual, answer) {
+  if (answer.relativeTolerance !== undefined) {
+    const a = parseNumeric(actual), b = parseNumeric(answer.value), t = parseNumeric(answer.relativeTolerance)
+    if (!a || !b || !t || t.numerator < 0n) return false
+    const diff = a.numerator * b.denominator - b.numerator * a.denominator
+    const magnitude = b.numerator < 0n ? -b.numerator : b.numerator
+    return (diff < 0n ? -diff : diff) * t.denominator <= magnitude * t.numerator * a.denominator
+  }
+  if (answer.decimals !== undefined || answer.significant !== undefined) {
+    const rounded = roundedNumber(actual, answer)
+    return rounded !== null && rounded === roundedNumber(answer.value, answer)
+  }
+  return numericEqual(actual, answer.value, answer.tolerance)
 }
 
 export function isReducedFraction(value) {

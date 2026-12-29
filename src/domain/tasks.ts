@@ -1,6 +1,7 @@
 import { t, type TranslationKey } from '../i18n'
-import type { AnswerEvaluation, Card, StudyResponse, TaskDefinition, TaskKind, WorkingStep, ResponsePart } from './types'
-import { normalizeTask, taskSolution, numericEqual, parseNumeric, fractionValue, isReducedFraction } from '../../shared/tasks.mjs'
+import type { AnswerEvaluation, CalculationAnswer, Card, StudyResponse, TaskDefinition, TaskKind, WorkingStep, ResponsePart } from './types'
+import { normalizeTask, taskSolution, numberEqual, relativePercent, numericEqual, parseNumeric, fractionValue, isReducedFraction } from '../../shared/tasks.mjs'
+import { compareFormulas } from '../../shared/calculator.mjs'
 import { normalizeAnswer } from './study/answerSimilarity'
 import { genId } from './importExport'
 
@@ -32,10 +33,19 @@ export function cardContent(front: string, back: string, task?: TaskDefinition) 
   const normalized = task ? normalizeTask(task, front) : undefined
   return { front, back: normalized ? taskSolution(normalized, front) ?? back : back, ...(normalized ? { task: normalized } : {}) }
 }
+export function numberRuleHint(answer: Extract<CalculationAnswer, { kind: 'number' }>): string {
+  if (answer.decimals !== undefined) return t('task.decimalsHint', { count: answer.decimals })
+  if (answer.significant !== undefined) return t('task.significantHint', { count: answer.significant })
+  if (answer.relativeTolerance !== undefined) return t('task.relativeHint', { value: relativePercent(answer.relativeTolerance) })
+  if (answer.tolerance !== undefined) return t('task.absoluteHint', { value: answer.tolerance })
+  return ''
+}
 export function taskReferenceAnswer(card: Pick<Card, 'front' | 'back' | 'task'>): string {
-  return card.task?.kind === 'calculation'
-    ? taskSolution({ kind: 'calculation', answer: card.task.answer }, card.front)!
-    : card.back
+  if (card.task?.kind !== 'calculation') return card.back
+  const answer = card.task.answer
+  const solution = taskSolution({ kind: 'calculation', answer }, card.front)!
+  const rule = answer.kind === 'number' ? numberRuleHint(answer) : ''
+  return rule ? solution + '\n' + rule : solution
 }
 export function fieldValue(values: Record<string, unknown>, id: string): string {
   if (!Object.prototype.hasOwnProperty.call(values, id)) return ''
@@ -135,9 +145,13 @@ export function evaluateResponse(card: Pick<Card, 'task'>, response: StudyRespon
   if (!task || task.kind === 'short_text' || task.kind === 'long_text') return null
   if (task.kind === 'calculation') {
     const a = task.answer
-    if (a.kind === 'formula') return null
     const actual = responseText(response, task)
-    const correct = a.kind === 'number' ? numericEqual(actual, a.value, a.tolerance)
+    if (a.kind === 'formula') {
+      const result = compareFormulas(actual, a.value)
+      if (result === 'unknown') return null
+      return { source: 'local', verdict: result === 'equivalent' ? 'correct' : 'incorrect', feedback: t('task.formulaChecked') }
+    }
+    const correct = a.kind === 'number' ? numberEqual(actual, a)
       : a.kind === 'fraction' ? numericEqual(actual, `${a.numerator}/${a.denominator}`) && (!a.reduced || isReducedFraction(actual))
       : response.kind === 'quantity' && a.pairs.some(p => p.unit.trim().normalize('NFKC') === response.unit.trim().normalize('NFKC') && numericEqual(response.value, p.value, a.tolerance))
     return { source: 'local', verdict: correct ? 'correct' : 'incorrect', feedback: t('task.exactChecked') }
@@ -164,11 +178,11 @@ export function evaluateResponse(card: Pick<Card, 'task'>, response: StudyRespon
   }))
 }
 
-/** Exact calculation matches stay local; mismatches need a semantic answer check. */
-export function aiEvaluationScope(card: Card, response: StudyResponse, hasWorking = false): 'answer' | 'working' | 'answer_and_working' | null {
+/** Matching calculations stay local; mismatches need a semantic answer check. */
+export function aiEvaluationScope(card: Card, local: AnswerEvaluation | null, hasWorking = false): 'answer' | 'working' | 'answer_and_working' | null {
   const task = card.task
   const checkAnswer = !task || task.kind === 'short_text' || task.kind === 'long_text'
-    || (task.kind === 'calculation' && (task.answer.kind === 'formula' || evaluateResponse(card, response)?.verdict !== 'correct'))
+    || (task.kind === 'calculation' && local?.verdict !== 'correct')
   if (checkAnswer) return hasWorking ? 'answer_and_working' : 'answer'
   return task?.kind === 'calculation' && hasWorking ? 'working' : null
 }

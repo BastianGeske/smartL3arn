@@ -1,3 +1,4 @@
+import { BrowserStorage } from '../services/storage/browserStorage'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -53,7 +54,7 @@ async function mountView() {
   wrapper = mount(SmartStudyView, { attachTo: document.body, global: {
     plugins: [pinia, router],
     stubs: {
-      AppIcon: true, StudyHeader: true, StudyCardBody: true, StudyRatingButtons: true,
+      AppIcon: true, StudyCardBody: true,
       SmartCardMeta: true, WorkingSteps: true, MathContent: true,
     },
   } })
@@ -127,9 +128,13 @@ it('keeps the Pomodoro break timer separate from completion refreshes', async ()
   await vi.advanceTimersByTimeAsync(25 * 60_000)
   expect(smart.isBreak).toBe(true)
   expect(smart.isDone).toBe(false)
+  expect(document.activeElement).toBe(wrapper!.get('.smart-break-screen h1').element)
+  const back = wrapper!.get('.smart-done-actions button:last-child')
+  ;(back.element as HTMLButtonElement).focus()
   expect(vi.getTimerCount()).toBe(1)
   await vi.advanceTimersByTimeAsync(7 * 60_000)
   expect(smart.session!.breakDone).toBe(true)
+  expect(document.activeElement).toBe(back.element)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -251,14 +256,40 @@ it.each([['incorrect', 0], ['correct', 2]] as const)('only recommends a rating f
   expect(smart.session!.sessionStats.reviewed).toBe(0)
 })
 
-it('keeps numeric shortcuts and ignores them while editing an explanation', async () => {
+it('only rates with numeric shortcuts inside the rating group', async () => {
   await showResult('incorrect')
   const rate = vi.spyOn(smart, 'rate').mockResolvedValue()
   await wrapper!.get('#smart-why-input').trigger('keydown', { key: '2' })
   expect(rate).not.toHaveBeenCalled()
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key:'3', bubbles:true }))
   await flushPromises()
+  expect(rate).not.toHaveBeenCalled()
+  const button = wrapper!.get('.rating-buttons button')
+  ;(button.element as HTMLButtonElement).focus()
+  await button.trigger('keydown', { key: '3', ctrlKey: true })
+  expect(rate).not.toHaveBeenCalled()
+  await button.trigger('keydown', { key: '3' })
+  await flushPromises()
   expect(rate).toHaveBeenCalledWith(2)
+  expect(rate).toHaveBeenCalledOnce()
+})
+
+it('focuses the completion heading after the last keyboard rating without stealing later focus', async () => {
+  await smart.start()
+  await mountView()
+  smart.reveal()
+  await flushPromises()
+  const button = wrapper!.get('.rating-buttons button')
+  ;(button.element as HTMLButtonElement).focus()
+  await button.trigger('keydown', { key: '4' })
+  await flushPromises()
+  expect(smart.isDone).toBe(true)
+  expect(smart.session!.sessionStats.reviewed).toBe(1)
+  expect(document.activeElement).toBe(wrapper!.get('.completion-title').element)
+  const next = wrapper!.get('.smart-done-actions button:last-child')
+  ;(next.element as HTMLButtonElement).focus()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(document.activeElement).toBe(next.element)
 })
 
 it('focuses the compact question when revealing without an automatic verdict', async () => {
@@ -267,4 +298,53 @@ it('focuses the compact question when revealing without an automatic verdict', a
   smart.reveal()
   await flushPromises()
   expect(document.activeElement).toBe(wrapper!.get('.smart-result-question').element)
+})
+
+it('undoes from completion and restores the original result with rating focus', async () => {
+  await showResult('correct')
+  await smart.rate(2); await flushPromises()
+  await wrapper!.get('.study-undo-rating').trigger('click'); await flushPromises()
+  expect(smart.session!.sessionStats.reviewed).toBe(0)
+  expect(smart.session!.phase).toBe('reviewing')
+  expect(smart.session!.typedAnswer).toBe('Meine eingereichte Antwort')
+  await vi.waitFor(() => expect(document.activeElement).toBe(wrapper!.get('.rating-button').element))
+  expect(wrapper!.get('.study-rating-notice').attributes('role')).toBe('status')
+  expect(wrapper!.get('.study-rating-notice').text()).not.toBe('')
+  await smart.rate(2)
+  expect(smart.canUndoRating).toBe(true)
+  wrapper!.unmount(); wrapper = undefined
+  expect(smart.canUndoRating).toBe(false)
+})
+
+it('undoes during a Pomodoro break while retaining the break and focusing its heading', async () => {
+  useSettingsStore().smartConfig.duration = 25
+  const library = useLibraryStore()
+  await library.addCard(library.decks[0]!.id, 'Second', 'Answer')
+  await smart.start(); await mountView()
+  smart.reveal(); await smart.rate(2)
+  await vi.advanceTimersByTimeAsync(25 * 60_000); await flushPromises()
+  const start = smart.session!.breakStartTime
+  await wrapper!.get('.study-undo-rating').trigger('click'); await flushPromises()
+  expect(smart.isBreak).toBe(true)
+  expect(smart.session!.breakStartTime).toBe(start)
+  await vi.waitFor(() => expect(smart.session!.sessionStats.reviewed).toBe(0))
+  await vi.waitFor(() => expect(document.activeElement).toBe(wrapper!.get('.smart-break-screen h1').element))
+})
+
+it('does not move focus into another view when undo finishes after unmounting', async () => {
+  await showResult('correct')
+  await smart.rate(2); await flushPromises()
+  let release!: () => void
+  vi.spyOn(BrowserStorage.prototype, 'save').mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  await wrapper!.get('.study-undo-rating').trigger('click')
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+  wrapper!.unmount(); wrapper = undefined
+  const unrelatedRating = document.createElement('button'); unrelatedRating.className = 'rating-button'
+  const target = document.createElement('button')
+  document.body.append(unrelatedRating, target); target.focus()
+  release(); await flushPromises()
+  await vi.waitFor(() => expect(smart.ratingBusy).toBe(false))
+  await flushPromises()
+  expect(document.activeElement).toBe(target)
+  unrelatedRating.remove(); target.remove()
 })

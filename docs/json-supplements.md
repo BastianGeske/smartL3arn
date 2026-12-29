@@ -45,6 +45,7 @@ Eine bestehende Frage lässt sich zuverlässig ändern, wenn du ihre bisherige I
 | `front` / `back` | Ersetzt das jeweilige Feld. Bei bestehenden Karten dürfen unveränderte Felder fehlen. Neue Karten benötigen beide Texte. |
 | `task` fehlt | Die bisherige Aufgabenkonfiguration bleibt erhalten. |
 | `task` als Objekt | Ersetzt die vollständige Aufgabenkonfiguration; kein Zusammenführen einzelner Unterfelder. |
+| `delete: true` mit `id` | Löscht die Karte mit genau dieser ID einschließlich Lernstand und persönlichen Notizen. Der Eintrag darf nur `id` und `delete` enthalten. Ohne ID oder mit weiteren Feldern wird die gesamte Datei abgelehnt. Unbekannte oder bereits entfernte IDs werden als unverändert übersprungen. |
 | `task: null` | Entfernt den Aufgabentyp und macht die Karte zur Textkarte. Gib dafür die gewünschte Textantwort als `back` mit. |
 
 Zusatzinhalte werden nicht automatisch an bestehende Antworten angehängt. Wenn du eine
@@ -53,9 +54,9 @@ Bei strukturierten Aufgaben bestimmt `task` die Lösung; der lesbare Antworttext
 daraus neu erzeugt. Ergänzende Erklärungen gehören in `task.explanation`, Rechenwege
 in `task.solutionSteps`. Das vollständige Format steht unter [Aufgabentypen](task-types.md).
 
-Lernstand, Fälligkeit, Statistik, eigene Erklärungen und Sitzungsverlauf vorhandener Karten
-bleiben erhalten. Neue Karten starten ohne Lernverlauf, auch wenn die Zusatzdatei fremde
-Lerndaten enthält. Stapelname und Bild bleiben erhalten; Karten werden nicht gelöscht.
+Lernstand, Fälligkeit, Statistik und eigene Erklärungen nicht gelöschter Karten
+bleiben erhalten. Die Sitzungsstatistik des Stapels bleibt ebenfalls erhalten. Neue Karten starten ohne Lernverlauf, auch wenn die Zusatzdatei fremde
+Lerndaten enthält. Stapelname und Bild bleiben erhalten. Nur mit `delete: true` markierte Karten werden gelöscht; weggelassene Karten bleiben erhalten.
 Unveränderte Einträge werden in der Vorschau gezählt und übersprungen. Wiederholtes
 Importieren derselben Datei erzeugt keine weiteren Karten, solange die zugehörigen IDs
 oder Fragetexte gleich bleiben und eindeutig sind.
@@ -67,3 +68,19 @@ ist das Überarbeiten gesperrt. Die bestehenden Grenzen gelten weiter: 10 MiB je
 20.000 Zeichen pro Frage/Antwort und insgesamt 100.000 Karten in der Bibliothek.
 
 Parametrisierte Aufgaben, gekürzte Brüche und numerische Lückentoleranzen werden ebenfalls unterstützt; Format und Zahlennotationen stehen in [Aufgabentypen](task-types.md).
+
+## Karten gezielt löschen
+
+Löschungen können mit Ergänzungen und Überarbeitungen in derselben Datei stehen:
+
+```json
+{"cards":[{"id":"zu-entfernende-karten-id","delete":true}]}
+```
+
+Die Vorschau nennt die Anzahl und zeigt jede zu löschende Frage und Antwort.
+Die Schaltfläche benennt das Löschen ausdrücklich. Erst beim Übernehmen werden
+Karten und zugehörige Kartenstatistiken entfernt; Abbrechen ändert nichts.
+Eine Karte darf pro Datei nur einmal angesprochen werden, auch nicht zusätzlich
+über ihren Fragetext. Ein Speicherfehler erhält den vollständigen ursprünglichen
+Stapel. Die Kartengrenze wird anhand des Ergebnisses nach allen Löschungen und
+Ergänzungen geprüft, unabhängig von der Reihenfolge der Einträge.

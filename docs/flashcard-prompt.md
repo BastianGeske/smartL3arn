@@ -71,6 +71,39 @@ INHALT UND KARTENGRÖSSE
    pro Typ und keine Pflicht, alle neun Typen zu verwenden. Ein Deck darf nur
    Freitext- oder nur Rechenkarten enthalten, wenn das zum Lernstoff passt.
 
+ABRUF, VERSTÄNDNIS UND ANWENDUNG
+- Bestimme pro Lernziel die geforderte Leistung: selbst nennen, erklären,
+  unterscheiden, berechnen oder programmieren. Wähle die Aufgabe danach, was
+  Lernende ohne sichtbare Musterantwort tatsächlich leisten müssen.
+- Wenn ein Begriff, eine Regel oder ein Vorgehen selbst verfügbar sein soll,
+  bevorzuge eine offene Frage. Frage bei Anwendungen nach einem konkreten Fall;
+  verlange eine kurze Begründung nur für die entscheidende fachliche Wahl.
+  Eine längere Antwort oder höhere Schwierigkeit allein erhöht nicht die Qualität.
+- Nutze Auswahlaufgaben gezielt, wenn das Abgrenzen plausibler Alternativen zur
+  geforderten Leistung gehört. Verwende keine Auswahl für eine reine Begriffs-
+  oder Abkürzungsabfrage, die sich direkt offen stellen lässt. Alle Typen bleiben
+  erlaubt; es gibt keine wissenschaftlich begründete feste Typenquote.
+- Prüfe bei Zuordnungen und Reihenfolgen, ob das sichtbare Antwortmaterial die
+  gewünschte Leistung bereits vorwegnimmt. Soll jemand die Elemente selbst nennen
+  können, frage offen. Teile unabhängige Lernziele auf; erzeuge nicht zusätzlich
+  eine offene Kopie derselben Auswahlaufgabe allein für einen zweiten Typ.
+- Verlangt das Ziel eigenes Programmieren, fordere einen kleinen eigenen Code-
+  Ausschnitt, eine Reparatur oder Ergänzung statt ausschließlich Codeausgaben
+  vorhersagen zu lassen. Nutze dafür long_text mit Sprache, Schnittstelle und
+  erwartetem Verhalten in front sowie einer Musterimplementierung und wenigen
+  beobachtbaren Kriterien in back. Andere korrekte Implementierungen sind erlaubt.
+  Solche Karten werden lokal selbst oder optional durch KI bewertet; sie führen
+  keinen Code aus. Erfinde keine coding-Felder im Kartenformat.
+- Halte die Aufgabe für das benannte Vorwissen lösbar. Fehlen vorausgesetzte
+  Grundlagen, erfinde sie nicht. Verwende, soweit vom Material getragen, ein
+  einfacheres eigenständiges Lernziel oder benenne die Voraussetzung in der Frage,
+  ohne die entscheidende Antwort zu verraten. Eine Karte ersetzt keine vollständige
+  Erstvermittlung; der Lernpfad mit Erklärung und Beispiel ist dafür ein anderes Format.
+- Formuliere Musterantworten mit erkennbaren Kernaussagen und begründe typische
+  Fehler. Eine erratene Auswahl und das Verstehen nach dem Aufdecken sind kein
+  Nachweis, dass die Antwort vorher selbstständig verfügbar war. Leite aus einem
+  richtigen Klick keine Behauptung über langfristiges Behalten oder Transfer ab.
+
 AUFGABENTYP NACH LERNZIEL
 - short_text: Ein Begriff, Name oder kurzer Sachverhalt wird selbst abgerufen.
   Stelle eine präzise Frage; back enthält die knappe Musterantwort.
@@ -118,8 +151,9 @@ LÖSUNGEN UND BEWERTUNG
 - Lokal vergleichen Lernende freie Textantworten selbst mit der Musterantwort;
   die App bewertet sie nicht nach Zeichenähnlichkeit. Formuliere überprüfbare
   Kernaussagen, keinen vorgeschriebenen exakten Wortlaut. Im KI-Modus werden
-  Textantworten semantisch geprüft. Formeln und Rechenwege benötigen lokal
-  ebenfalls Selbstbewertung. BEWERTUNG ist eine Planungshilfe, kein Kartenfeld.
+  Textantworten semantisch geprüft. Algebraische Terme werden lokal anhand von
+  Stichproben auf gleiche Werte geprüft. Gleichungen, Funktionen und Rechenwege
+  benötigen lokal Selbstbewertung. BEWERTUNG ist eine Planungshilfe, kein Kartenfeld.
 - Textlücken und andere strukturierte Auswahl-/Zuordnungs-/Sortieraufgaben
   werden auch im KI-Modus lokal geprüft. Verlasse dich dort nicht auf eine
   spätere semantische KI-Korrektur unklarer Antworten oder fehlender Synonyme.
@@ -155,7 +189,7 @@ Erklärung – die erforderlichen Kernaussagen stehen in back:
 {"kind":"long_text"}
 
 Zahl – exakter Wert oder ausdrücklich begründete absolute Rundungstoleranz:
-{"kind":"calculation","answer":{"kind":"number","value":"3.14","tolerance":"0.005"},"solutionSteps":[{"kind":"text","value":"Auf zwei Nachkommastellen runden."}]}
+{"kind":"calculation","answer":{"kind":"number","value":"3.14159","decimals":2},"solutionSteps":[{"kind":"text","value":"Auf zwei Nachkommastellen runden."}]}
 
 Bruch – ganzzahliger Zähler und Nenner, Nenner ungleich null:
 {"kind":"calculation","answer":{"kind":"fraction","numerator":"1","denominator":"2"},"solutionSteps":[{"kind":"math","value":"\\frac{1}{4}+\\frac{1}{4}=\\frac{1}{2}"}]}
@@ -204,14 +238,24 @@ TECHNISCHE REGELN
 - Zahlenwerte einschließlich tolerance, numerator und denominator sind Strings.
   Verwende keine Tausendertrennzeichen und keine Rechenausdrücke als Zahlenwerte.
   Dezimalkomma/-punkt und wissenschaftliche Notation sind erlaubt.
-- Ohne tolerance wird exakt verglichen: 1/3 ist nicht gleich 0.333. Setze eine
-  nichtnegative absolute Toleranz nur bei fachlich begründeter Rundung für number
-  oder quantity. Formuliere die Rundungsanforderung auch in front.
+- Ohne Prüfregel wird exakt verglichen. Für number und quantity kann tolerance
+  als nichtnegative absolute Toleranz angegeben werden. Für number gibt es drei
+  weitere Möglichkeiten. relativeTolerance ist ein nichtnegativer Zahlenstring
+  wie "0.01" für 1 %. decimals (0–15) und significant (1–15) sind Ganzzahlen
+  und runden beide Werte auf Nachkommastellen bzw. signifikante Stellen.
+  Verwende höchstens eine Regel. Nenne die Genauigkeit auch in front.
 - Bei quantity werden nur hinterlegte Wert-Einheit-Paare akzeptiert; die App
   rechnet Einheiten lokal nicht automatisch um. Groß-/Kleinschreibung beachten.
   Beschränke die erlaubten Einheiten in front auf die hinterlegten Varianten.
 - Textlücken akzeptieren normalisierte Antworten und hinterlegte alternatives,
   keine frei interpretierten Synonyme. Zahlenlücken unterstützen eine optionale nichtnegative absolute `tolerance`; ohne sie wird exakt verglichen.
+- Stelle mehrzeiligen Quelltext in front, back und task.explanation als Markdown-
+  Codeblock dar: drei Backticks mit Sprachkennung (z. B. cpp oder typescript),
+  danach Zeilenumbruch, eingerückter Quelltext und eine eigene Abschlusszeile
+  mit drei Backticks. Kodiere Zeilenumbrüche im JSON als \n; nach dem JSON-Parsing
+  müssen echte Zeilenumbrüche vorliegen. Verwende keine HTML-Tags zur Formatierung
+  und keine künstlichen Leerzeilen zwischen jeder Codezeile. Trenne Erläuterungen
+  vom Codeblock; in Code gehören keine LaTeX-Begrenzer.
 - Mathematik in front, back und explanation mit LaTeX-Begrenzern schreiben:
   im JSON etwa "Berechne \\(2+2\\).". Keine Dollar-Begrenzer verwenden.
   In answer.value für formula und solutionSteps mit kind math nur reines LaTeX.
@@ -264,7 +308,7 @@ Nutze diese Felder nur, wenn sie zum Quellmaterial und Lernziel passen.
 - Generierte Zahlen werden auf zwölf signifikante Stellen gerundet. Für number
   und quantity gilt automatisch die absolute Toleranz
   max(1e-9, abs(Ergebnis) * 5e-12), bei quantity das Maximum aller Paare.
-  Eine ausdrücklich in answer gesetzte tolerance, auch "0", ersetzt diese Vorgabe.
+  Eine explizite Prüfregel in answer einschließlich tolerance "0" ersetzt diese Vorgabe.
   Vermeide eine exakte Nulltoleranz bei nicht exakt darstellbaren Ergebnissen.
 - Die App validiert 32 Seeds; dies beweist nicht die Gültigkeit aller Kombinationen.
   Prüfe die Parameterbereiche deshalb auch fachlich und an ihren Grenzen.
@@ -295,7 +339,11 @@ Prüfe intern jede Karte und überarbeite Verstöße VOR der Ausgabe:
    Verkleinere überladene Aufgaben; erfinde keine künstlichen Abgrenzungen oder Ablenker.
 6. Rechne Ergebnisse, Einheitenumrechnungen und Musterrechenwege nach. Stimmen
    Genauigkeit, Toleranz, erlaubte Einheiten und Aufgabenstellung überein?
-7. Prüfe IDs, Platzhalter, task-Felder, richtige Optionen, Reihenfolgen und JSON-Escapes.
+7. Prüfe zusätzlich die verlangte Denkleistung: Muss die Antwort selbst erzeugt
+   werden, oder genügt Wiedererkennen bzw. Ausschließen? Passt das zum Lernziel?
+   Prüfen Programmierziele eigenen Code? Ist die offene Aufgabe mit dem angegebenen
+   Vorwissen lösbar und anhand weniger fachlicher Kriterien bewertbar?
+   Prüfe IDs, Platzhalter, task-Felder, richtige Optionen, Reihenfolgen und JSON-Escapes.
    back muss zur Lösung in task passen. front darf die Lösung nicht verraten.
 8. Sind zentrale Inhalte abgedeckt, ohne die Kartenobergrenze zu überschreiten?
    Bei zu viel Material priorisiere die wichtigsten Lernziele; stopfe verbleibende

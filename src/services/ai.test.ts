@@ -88,3 +88,14 @@ it('forwards code evidence metadata through the native criteria bridge without c
   expect((await getAiBridge()!.evaluateCriteria!(request)).ok).toBe(true)
   expect(native.evaluateCriteria).toHaveBeenCalledWith(request)
 })
+
+
+it('preserves complete native answer and working feedback beyond 240 characters', async () => {
+  const feedback = 'Eine wesentliche Begründung fehlt noch. '.repeat(8) + 'Ergänze sie mit Bezug auf die Aufgabe.'
+  const workingFeedback = 'Der Rechenweg ist nachvollziehbar. '.repeat(8) + 'Prüfe noch die Einheit.'
+  native.evaluateAnswer.mockResolvedValue({ ok: true, body: { choices: [{ message: { content: JSON.stringify({
+    verdict: 'partially_correct', feedback: '  ' + feedback + '  ', working: { verdict: 'mostly_correct', feedback: workingFeedback },
+  }) } }] } })
+  const result = await getAiBridge()!.evaluateAnswer({ ...input, evaluationScope: 'answer_and_working', referenceWorking: '', userWorking: 'Working' })
+  expect(result).toMatchObject({ ok: true, result: { feedback, working: { feedback: workingFeedback } } })
+})

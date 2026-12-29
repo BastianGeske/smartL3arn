@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from '../i18n'
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import StudyHeader from '../components/StudyHeader.vue'
 import { formatDateLabel, isDue } from '../domain/dates'
 import { previewIntervals } from '../domain/scheduling/fsrs'
-import type { Rating } from '../domain/types'
 import { useStudyStore } from '../stores/study'
 import StudyCardBody from '../components/StudyCardBody.vue'
 import StudyRatingButtons from '../components/StudyRatingButtons.vue'
@@ -17,6 +16,7 @@ const { t, formatNumber, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const study = useStudyStore()
+const studyRoot = ref<HTMLElement>()
 const routeDeckId = computed(() => String(route.params.deckId || ''))
 
 watch(() => study.complete, (done, _previous, onCleanup) => {
@@ -66,9 +66,16 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  study.clearUndoRating()
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('resize', adjustFlashcardHeight)
 })
+
+async function undoRating(): Promise<void> {
+  if (!await study.undoRating()) return
+  await nextTick()
+  studyRoot.value?.querySelector<HTMLElement>('.rating-button, .completion-title')?.focus()
+}
 
 watch(
   () => [study.currentCard?.id, study.flipped],
@@ -82,9 +89,6 @@ function handleKeydown(event: KeyboardEvent): void {
   if (!study.flipped && (event.key === ' ' || event.key === 'Enter')) {
     event.preventDefault()
     study.flip()
-  } else if (study.flipped && ['1', '2', '3', '4'].includes(event.key)) {
-    event.preventDefault()
-    void study.rate((Number(event.key) - 1) as Rating)
   }
 }
 
@@ -111,14 +115,18 @@ function adjustFlashcardHeight(): void {
 </script>
 
 <template>
-  <div v-if="study.deck" class="study-shell">
+  <div v-if="study.deck" ref="studyRoot" class="study-shell">
     <StudyHeader
       :title="study.currentPurpose === 'practice' ? `${study.deck.name} · ${t('study.practice')}` : study.deck.name"
       :progress="study.complete ? 100 : progress"
       :label="study.complete ? t('study.reviewed', { count: study.sessionStats.reviewed }) : progressLabel"
       :compact="!study.complete"
       :session-stats="study.complete ? undefined : study.sessionStats"
+      :can-undo="study.canUndoRating"
+      :undo-busy="study.ratingBusy"
+      :rating-undone="study.ratingUndone"
       @exit="exit"
+      @undo="undoRating"
     />
 
     <StudyCompletion v-if="study.complete" :kicker="t('study.complete')" :title="t('study.cardReviewed', { count: study.sessionStats.reviewed })" :stats="study.sessionStats">
@@ -176,7 +184,7 @@ function adjustFlashcardHeight(): void {
         </div>
       </main>
       <div class="study-actions">
-        <StudyRatingButtons v-if="study.flipped" :intervals="study.currentPurpose === 'practice' ? undefined : intervals" @rate="study.rate" />
+        <StudyRatingButtons v-if="study.flipped" :intervals="study.currentPurpose === 'practice' ? undefined : intervals" :disabled="study.ratingBusy" @rate="study.rate" />
         <div v-else class="show-answer-wrap">
           <button class="btn btn-primary btn-lg" type="button" @click="study.flip">
             <AppIcon name="eye" /><span>{{ t('study.reveal') }}</span><kbd>{{ t('common.space') }}</kbd>

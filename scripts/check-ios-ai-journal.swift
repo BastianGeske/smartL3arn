@@ -19,6 +19,10 @@ struct CheckAiJournal {
         let instructions = (request["messages"] as! [[String: String]])[0]["content"]!
         expect(instructions.contains("equivalent mathematical notation, number words"), "native evaluator accepts alternate writing")
         expect(instructions.contains("Do not excuse a different numeric value, sign"), "native evaluator preserves mathematical correctness")
+        expect(instructions.contains("complete sentences"), "native feedback requests complete sentences")
+        let answerSchema = ((request["response_format"] as! [String: Any])["json_schema"] as! [String: Any])["schema"] as! [String: Any]
+        let answerProperties = answerSchema["properties"] as! [String: Any]
+        expect((answerProperties["feedback"] as! [String: Any])["maxLength"] == nil, "feedback is not limited to 240 characters")
         expect(NativeAiEvaluationRequest.body(input: ["body": request], model: "trusted/model") == nil, "arbitrary API body rejected")
         var oversized = input
         oversized["question"] = String(repeating: "x", count: 4001)

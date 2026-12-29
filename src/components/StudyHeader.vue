@@ -14,8 +14,11 @@ defineProps<{
   smartTimer?: string
   compact?: boolean
   sessionStats?: SessionStatsData
+  canUndo?: boolean
+  undoBusy?: boolean
+  ratingUndone?: boolean
 }>()
-defineEmits<{ exit: [] }>()
+defineEmits<{ exit: []; undo: [] }>()
 </script>
 
 <template>
@@ -48,6 +51,10 @@ defineEmits<{ exit: [] }>()
         </span>
       </span>
     </div>
+    <button v-if="canUndo" class="btn btn-quiet btn-sm study-undo-rating" type="button" :disabled="undoBusy" :aria-busy="undoBusy" @click="$emit('undo')">
+      <AppIcon name="rotate-ccw" :size="16" /><span>{{ t('study.undoRating') }}</span>
+    </button>
+    <p class="study-rating-notice" role="status">{{ ratingUndone ? t('study.ratingUndone') : '' }}</p>
     <SessionStats v-if="sessionStats" :stats="sessionStats" compact />
   </header>
 </template>

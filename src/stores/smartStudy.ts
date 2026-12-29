@@ -2,7 +2,7 @@ import { useGeneratedCard } from '../composables/useGeneratedCard'
 import { useStudyAvailability } from '../composables/useStudyAvailability'
 import { advanceReady, practiceReady, recordPractice, retryLimit } from '../domain/study/practice'
 import { locale, type TranslationKey } from '../i18n'
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, triggerRef } from 'vue'
 import { defineStore } from 'pinia'
 import { buildSmartStudyQueue } from '../domain/study/smartQueue'
 import { scheduleCard } from '../domain/scheduling/fsrs'
@@ -11,10 +11,12 @@ import {
   ratingKey,
   type ConfidenceLevel,
   type Card,
+  type CardStats,
   type Deck,
   type Rating,
   type SmartSessionState,
   type StudyResponse,
+  type StudySession,
 } from '../domain/types'
 import { AI_TEXT_LIMIT, initialResponse, evaluateResponse, aiEvaluationScope, responseError, responseText, workingText, taskReferenceAnswer } from '../domain/tasks'
 import { todayStr } from '../domain/dates'
@@ -30,6 +32,20 @@ import { cardStatsFor } from '../domain/cardStats'
 
 const POMODORO_MINUTES = 25
 const BREAK_MINUTES = 7
+
+interface RatingUndo {
+  session: SmartSessionState
+  state: SmartSessionState
+  deck: Deck
+  card: Card
+  renderedCard: Card
+  cardStats?: CardStats
+  hadStats: boolean
+  expectedCard: string
+  expectedStats?: string
+  evaluationError: TranslationKey | null
+  histories: Map<string, { deck: Deck; before?: StudySession[]; after: string; entry: StudySession }>
+}
 
 function unansweredEvaluation(card: Card) {
   return (card.task && !['short_text', 'long_text'].includes(card.task.kind) ? evaluateResponse(card, { kind: 'text', value: '' }) : null)
@@ -58,6 +74,10 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   const evaluationError = ref<TranslationKey | null>(null)
   const inputError = ref<TranslationKey | null>(null)
   const clockNow = ref(Date.now())
+  const ratingBusy = ref(false)
+  const ratingUndone = ref(false)
+  const undo = shallowRef<RatingUndo>()
+  let undoEpoch = 0
   let timer: ReturnType<typeof setInterval> | null = null
   let evaluationSequence = 0
 
@@ -75,7 +95,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     const item = currentItem.value
     return currentDeck.value?.cards.find((card) => card.id === item?.cardId)
   })
-  const { currentCard, generationError } = useGeneratedCard(sourceCard, () => [attemptSequence.value, session.value?.index])
+  const { currentCard, generationError, restoreGeneratedCard } = useGeneratedCard(sourceCard, () => [attemptSequence.value, session.value?.index])
   const remainingMs = computed(() => {
     const value = session.value
     if (!value?.durationMs) return 0
@@ -106,6 +126,89 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   })
   let attemptContent: string | undefined
 
+  function validUndo(snapshot: RatingUndo): boolean {
+    const deck = library.deckById(snapshot.deck.id)
+    const ids = new Map<string, Set<string>>()
+    for (const item of snapshot.state.queue) {
+      if (!ids.has(item.deckId)) ids.set(item.deckId, new Set(library.deckById(item.deckId)?.cards.map(card => card.id)))
+    }
+    return session.value === snapshot.session && deck === snapshot.deck
+      && JSON.stringify(deck.cards.find(card => card.id === snapshot.card.id)) === snapshot.expectedCard
+      && JSON.stringify(deck.cardStats?.[snapshot.card.id]) === snapshot.expectedStats
+      && [...snapshot.histories.values()].every(history => library.deckById(history.deck.id) === history.deck
+        && JSON.stringify(history.deck.sessions) === history.after)
+      && snapshot.state.queue.every(item => ids.get(item.deckId)?.has(item.cardId))
+  }
+  const canUndoRating = computed(() => Boolean(undo.value && validUndo(undo.value)
+    && !library.transactionBusy && !['load', 'conflict'].includes(library.persistenceIssue || '')))
+
+  function clearUndoRating(): void { undoEpoch++; undo.value = undefined; ratingUndone.value = false }
+
+  async function undoRating(): Promise<boolean> {
+    const snapshot = undo.value
+    if (!snapshot || ratingBusy.value) return false
+    let applied = false
+    ratingBusy.value = true
+    try {
+      await library.persist(() => {
+        if (undo.value !== snapshot) return false
+        if (!validUndo(snapshot)) {
+          clearUndoRating()
+          ui.showError('study.undoUnavailable')
+          return false
+        }
+        const value = snapshot.session
+        if (!value.timeUp && value.durationMs && Date.now() >= value.startTime + value.durationMs && value.index < value.queue.length) {
+          void finishForTimeLimit()
+        }
+        const terminal = value.timeUp || Boolean(value.durationMs && Date.now() >= value.startTime + value.durationMs)
+        const breakState = { breakStartTime: value.breakStartTime, breakDurationMs: value.breakDurationMs, breakDone: value.breakDone }
+        const deck = snapshot.deck
+        deck.cards[deck.cards.findIndex(card => card.id === snapshot.card.id)] = snapshot.card
+        if (snapshot.cardStats) {
+          deck.cardStats ||= Object.create(null) as Record<string, CardStats>
+          Object.defineProperty(deck.cardStats, snapshot.card.id, { value: snapshot.cardStats, enumerable: true, writable: true, configurable: true })
+        } else {
+          delete deck.cardStats?.[snapshot.card.id]
+          if (!snapshot.hadStats && !Object.keys(deck.cardStats || {}).length) delete deck.cardStats
+        }
+        for (const history of snapshot.histories.values()) {
+          if (history.before) history.deck.sessions = history.before
+          else delete history.deck.sessions
+        }
+        evaluationSequence++
+        Object.assign(value, snapshot.state)
+        restoreGeneratedCard(snapshot.renderedCard)
+        attemptContent = content.value
+        inputError.value = null
+        evaluationError.value = snapshot.evaluationError
+        value.isEvaluating = false
+        if (terminal) {
+          value.timeUp = true
+          Object.assign(value, breakState)
+          if (breakState.breakStartTime) value.phase = 'break'
+          for (const [deckId, stats] of value.perDeck) {
+            const target = library.deckById(deckId)
+            if (!target || !stats.reviewed) continue
+            const entry = snapshot.histories.get(deckId)?.entry
+              || { date: todayStr(), smart: true, practice: value.mode === 'practice' }
+            target.sessions = [...(target.sessions || []), { ...entry, ...stats }].slice(-90)
+          }
+          value.sessionSaved = true
+        }
+        clearUndoRating()
+        ratingUndone.value = true
+        if (!terminal || (value.breakStartTime && !value.breakDone)) startTimer()
+        else stopTimer()
+        applied = true
+        return true
+      })
+    } catch { /* The library notice reports write failures. */ }
+    finally { ratingBusy.value = false }
+    if (applied) refreshAvailability()
+    return applied
+  }
+
   function resetAttempt(value: SmartSessionState) {
     evaluationSequence++
     attemptContent = content.value
@@ -131,7 +234,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   async function start(): Promise<boolean> {
-    if (library.transactionBusy) return false
+    if (library.transactionBusy || ratingBusy.value) return false
     let started = false
     await library.persist(() => {
       const decks = selectedDecks()
@@ -142,6 +245,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
       if (!resumeBreak && !plan.queue.length) return false
 
       const historyChanged = appendSessions(session.value)
+      clearUndoRating()
       if (!resumeBreak) {
         for (const deck of decks) {
           deck.smartSessionSeq = (deck.smartSessionSeq || 0) + 1
@@ -241,7 +345,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   async function checkAnswer(): Promise<void> {
-    if (generationError.value) return
+    if (generationError.value || ratingBusy.value) return
     const value = session.value
     const card = currentCard.value
     const deck = currentDeck.value
@@ -267,16 +371,15 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     }
 
     const working = card.task?.kind === 'calculation' ? workingText(value.working) : ''
-    const deterministic = Boolean(card.task && !['short_text', 'long_text'].includes(card.task.kind) && !(card.task.kind === 'calculation' && card.task.answer.kind === 'formula'))
+    const local = card.task && !['short_text', 'long_text'].includes(card.task.kind) ? evaluateResponse(card, response) : null
     if (settings.smartConfig.evaluationMode !== 'openrouter') {
-      const local = evaluateResponse(card, response)
       value.evaluation = local
       value.selfAssessment = local === null
       value.phase = 'reviewing'
       return
     }
-    const scope = aiEvaluationScope(card, response, Boolean(working))
-    value.evaluation = deterministic && (!scope || scope === 'working') ? evaluateResponse(card, response) : null
+    const scope = aiEvaluationScope(card, local, Boolean(working))
+    value.evaluation = !scope || scope === 'working' ? local : null
     if (!scope) { value.phase = 'reviewing'; return }
     const referenceAnswer = taskReferenceAnswer(card)
     const referenceWorking = working && card.task?.kind === 'calculation' ? workingText(card.task.solutionSteps || []) : ''
@@ -351,6 +454,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   function skipGenerationError() {
+    if (ratingBusy.value) return
     const value = session.value
     if (!value || !generationError.value || value.isEvaluating) return
     value.index++
@@ -359,6 +463,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   function skip(): void {
+    if (ratingBusy.value) return
     refreshAttempt()
     evaluationError.value = null
     const value = session.value
@@ -375,6 +480,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   function reveal(): void {
+    if (ratingBusy.value) return
     refreshAttempt()
     const value = session.value
     if (!value || value.phase !== 'asking' || value.isEvaluating) return
@@ -385,12 +491,15 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
   }
 
   async function rate(rating: Rating): Promise<void> {
+    if (ratingBusy.value) return
     const value = session.value
     const item = currentItem.value
     const index = value?.index
     if (value?.timeUp || value?.durationMs && Date.now() >= value.startTime + value.durationMs) { ui.showError('smart.ratingExpired'); return }
     if (generationError.value || !value || !item || value.phase !== 'reviewing' || value.timeUp || value.sessionSaved || refreshAttempt()) return
-    await library.persist(() => {
+    const epoch = undoEpoch
+    ratingBusy.value = true
+    try { await library.persist(() => {
       const deck = currentDeck.value
       const card = sourceCard.value
       if (session.value !== value || value.index !== index || currentItem.value !== item || !deck || !card
@@ -399,6 +508,17 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
         || !practiceReady(deck, card.id)) return false
 
       if (value.durationMs && Date.now() >= value.startTime + value.durationMs) { ui.showError('smart.ratingExpired'); return false }
+      const state: SmartSessionState = {
+        ...JSON.parse(JSON.stringify({ ...value, perDeck: undefined })),
+        perDeck: new Map([...value.perDeck].map(([id, stats]) => [id, { ...stats }])),
+      }
+      const snapshot: RatingUndo = {
+        session: value, state, deck,
+        ...JSON.parse(JSON.stringify({ card, renderedCard: currentCard.value, cardStats: deck.cardStats?.[card.id] })),
+        hadStats: Boolean(deck.cardStats), expectedCard: '', histories: new Map(), evaluationError: evaluationError.value,
+      }
+      undo.value = epoch === undoEpoch ? snapshot : undefined
+      ratingUndone.value = false
       const key = ratingKey(rating)
       const queueKey = `${item.deckId}:${item.cardId}`
       const requeueCount = value.requeues[queueKey] || 0
@@ -445,8 +565,13 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
         stopTimer()
         appendSessions(value)
       }
+      snapshot.expectedCard = JSON.stringify(deck.cards[cardIndex])
+      snapshot.expectedStats = JSON.stringify(deck.cardStats?.[card.id])
+      undo.value = epoch === undoEpoch ? snapshot : undefined
+      triggerRef(undo)
       return true
-    }).catch(() => undefined)
+    }) } catch { /* The library notice reports write failures. */ }
+    finally { ratingBusy.value = false }
   }
 
   function appendSessions(value: SmartSessionState | null): boolean {
@@ -455,9 +580,12 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
       const deck = library.deckById(deckId)
       if (!deck || !stats.reviewed) continue
       const entry = { date: todayStr(), ...stats, smart: true, practice: value.mode === 'practice' }
+      const before = deck.sessions && deck.sessions.map(session => ({ ...session }))
       deck.sessions = [...(deck.sessions || []), entry].slice(-90)
+      if (undo.value?.session === value) undo.value.histories.set(deckId, { deck, before, after: JSON.stringify(deck.sessions), entry })
     }
     value.sessionSaved = true
+    triggerRef(undo)
     return true
   }
 
@@ -473,6 +601,7 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
 
   async function end(): Promise<void> {
     const value = session.value
+    clearUndoRating()
     stopTimer()
     await saveSessions(true)
     if (session.value === value) session.value = null
@@ -506,5 +635,6 @@ export const useSmartStudyStore = defineStore('smart-study', () => {
     skip,
     reveal,
     rate,
+    canUndoRating, undoRating, clearUndoRating, ratingBusy, ratingUndone,
   }
 })

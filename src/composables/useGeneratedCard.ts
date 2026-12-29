@@ -16,5 +16,9 @@ export function useGeneratedCard(source: Ref<Card | undefined>, attempt: () => u
       instance.value = { ...card, front: result.front, task: result.task, back: taskSolution(result.task, result.front)! }
     } catch { generationError.value = true; instance.value = card }
   }, { immediate: true, flush: 'sync' })
-  return { currentCard: computed(() => source.value?.task?.kind === 'calculation' && source.value.task.generation ? instance.value : source.value), generationError }
+  function restoreGeneratedCard(card: Card): void {
+    instance.value = card
+    generationError.value = false
+  }
+  return { currentCard: computed(() => source.value?.task?.kind === 'calculation' && source.value.task.generation ? instance.value : source.value), generationError, restoreGeneratedCard }
 }

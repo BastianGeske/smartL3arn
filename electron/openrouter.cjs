@@ -173,7 +173,7 @@ function parseEvaluation(body, withWorking = false) {
     throw new OpenRouterError('invalid-response', 'OpenRouter returned an invalid evaluation.')
   }
 
-  const feedback = parsed.feedback.trim().slice(0, 240)
+  const feedback = parsed.feedback.trim()
   if (!feedback) {
     throw new OpenRouterError('invalid-response', 'OpenRouter returned empty feedback.')
   }
@@ -182,7 +182,7 @@ function parseEvaluation(body, withWorking = false) {
     if (!VERDICTS.has(parsed?.working?.verdict) || typeof parsed?.working?.feedback !== 'string' || !parsed.working.feedback.trim()) {
       throw new OpenRouterError('invalid-response', 'OpenRouter returned no working evaluation.')
     }
-    working = { verdict: parsed.working.verdict, feedback: parsed.working.feedback.trim().slice(0, 240) }
+    working = { verdict: parsed.working.verdict, feedback: parsed.working.feedback.trim() }
   }
 
   return {

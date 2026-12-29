@@ -251,7 +251,12 @@ export const useLibraryStore = defineStore('library', () => {
     if (!deck || supplementSource(deck) !== expectedSource) throw new SupplementError('supplement.stale')
     const plan = planJsonSupplement(deck, payload, cardCount.value)
     if (!plan.changes.length) return
-    await publishDeck({ ...deck, cards: plan.cards })
+    const replacement = { ...deck, cards: plan.cards }
+    if (plan.deleted && deck.cardStats) {
+      const deleted = new Set(plan.changes.filter(change => !change.after).map(change => change.before!.id))
+      replacement.cardStats = Object.fromEntries(Object.entries(deck.cardStats).filter(([id]) => !deleted.has(id)))
+    }
+    await publishDeck(replacement)
   }
 
   async function installPath(value: unknown): Promise<string> {

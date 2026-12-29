@@ -80,3 +80,38 @@ it('rejects net additions above the whole-library limit while allowing updates a
   expect(() => planJsonSupplement(deck, additions, 90_000)).toThrowError(expect.objectContaining({ key: 'supplement.cardLimit' }))
   expect(planJsonSupplement(deck, [{ id: deck.cards[0].id, back: 'Revised' }], 100_000).updated).toBe(1)
 })
+
+it('previews explicit deletions alongside updates and additions without mutating the source', () => {
+  const deck = fixture(), before = JSON.stringify(deck)
+  const plan = planJsonSupplement(deck, { cards: [{ id: 'old', delete: true }, { id: 'untouched', back: 'Revised' }, { front: 'New', back: 'Answer' }] })
+  expect(plan).toMatchObject({ deleted: 1, updated: 1, added: 1 })
+  expect(plan.changes[0]).toEqual({ before: deck.cards[0] })
+  expect(plan.cards.map(card => card.front)).toEqual(['Unchanged question', 'New'])
+  expect(JSON.stringify(deck)).toBe(before)
+})
+it.each([
+  [{ delete: true }], [{ front: 'Question', delete: true }], [{ id: 'old', delete: false }],
+  [{ id: 'old', delete: true, back: 'Changed' }], [{ id: 'old', delete: 'true' }],
+  [{ id: 'old', delete: true }, { front: 'Question', back: 'Changed' }],
+].map(payload => ({ payload })))('rejects malformed or conflicting deletion entries atomically: %j', ({ payload }) => {
+  expect(() => planJsonSupplement(fixture(), payload)).toThrow(SupplementError)
+})
+it('treats already removed deletion IDs as unchanged on a repeated import', () => {
+  const deck = fixture(), payload = [{ id: 'old', delete: true }]
+  deck.cards = planJsonSupplement(deck, payload).cards
+  expect(planJsonSupplement(deck, payload)).toMatchObject({ deleted: 0, unchanged: 1, changes: [] })
+})
+it('checks the final net card count regardless of deletion row order', () => {
+  for (const payload of [
+    [{ front: 'New', back: 'A' }, { id: 'old', delete: true }],
+    [{ id: 'old', delete: true }, { front: 'New', back: 'A' }],
+  ]) expect(planJsonSupplement(fixture(), payload, 100_000)).toMatchObject({ added: 1, deleted: 1 })
+})
+
+it('deletes exactly twelve explicitly targeted IDs and keeps every other card', () => {
+  const deck = fixture()
+  deck.cards.push(...Array.from({ length: 12 }, (_, i) => ({ ...createCard('Redundant ' + i, 'Answer'), id: 'redundant-' + i })))
+  const plan = planJsonSupplement(deck, { cards: Array.from({ length: 12 }, (_, i) => ({ id: 'redundant-' + i, delete: true })) })
+  expect(plan.deleted).toBe(12)
+  expect(plan.cards).toEqual(deck.cards.slice(0, 2))
+})

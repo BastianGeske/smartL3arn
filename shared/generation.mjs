@@ -71,7 +71,12 @@ export function generateTask(task, front, seed) {
       const defaultTolerance = expressions => String(Math.max(1e-9, ...expressions.map(expression => Math.abs(number(expression)) * 5e-12)))
       const formatted = expression => displayResult(number(expression)).replace('.', ',')
       let answer
-      if (a.kind === 'number') answer = { ...task.answer, value: formatted(a.expression), tolerance: task.answer.tolerance ?? defaultTolerance([a.expression]) }
+      if (a.kind === 'number') {
+        answer = { ...task.answer, value: formatted(a.expression) }
+        if (answer.tolerance === undefined && answer.relativeTolerance === undefined && answer.decimals === undefined && answer.significant === undefined) {
+          answer.tolerance = defaultTolerance([a.expression])
+        }
+      }
       else if (a.kind === 'quantity') answer = { ...task.answer, pairs: task.answer.pairs.map((p, i) => ({ ...p, value: formatted(a.expressions[i]) })), tolerance: task.answer.tolerance ?? defaultTolerance(a.expressions) }
       else if (a.kind === 'formula') answer = { ...task.answer, value: substituteParameters(a.template, parameters, true) }
       else {

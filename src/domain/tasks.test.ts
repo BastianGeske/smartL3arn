@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCard, deckToCsv, deckToAnkiText, parseCards } from './importExport'
 import { evaluateResponse, fieldValue, initialResponse, responseError, responseText, taskQuestion, calculationAiError, workingText, taskReferenceAnswer } from './tasks'
-import { fractionValue, normalizeTask, numericEqual, parseNumeric } from '../../shared/tasks.mjs'
+import { fractionValue, normalizeTask, numericEqual, numberEqual, parseNumeric, taskSolution } from '../../shared/tasks.mjs'
 import { normalizeAppData } from '../../shared/data-validation.mjs'
 import { importJsonFile } from '../services/importer'
 import type { StudyResponse, TaskDefinition } from './types'
@@ -11,6 +11,10 @@ const examples: { front: string; task: TaskDefinition; response: StudyResponse }
   { front: 'Hauptstadt?', task: { kind: 'short_text' }, response: { kind: 'text', value: 'Berlin' } },
   { front: 'Erkläre.', task: { kind: 'long_text' }, response: { kind: 'text', value: 'Berlin' } },
   { front: '2 + 2?', task: { kind: 'calculation', answer: { kind: 'number', value: '4' } }, response: { kind: 'text', value: '4,000' } },
+  { front: 'Round', task: { kind: 'calculation', answer: { kind: 'number', value: '1/3', decimals: 2 } }, response: { kind: 'text', value: '0,3333' } },
+  { front: 'Significant', task: { kind: 'calculation', answer: { kind: 'number', value: '1.23456e-6', significant: 3 } }, response: { kind: 'text', value: '1,23e-6' } },
+  { front: 'Relative', task: { kind: 'calculation', answer: { kind: 'number', value: '1000', relativeTolerance: '0.01' } }, response: { kind: 'text', value: '1010' } },
+  { front: 'Absolute', task: { kind: 'calculation', answer: { kind: 'number', value: '10', tolerance: '1' } }, response: { kind: 'text', value: '11' } },
   { front: '1 ÷ 2?', task: { kind: 'calculation', answer: { kind: 'fraction', numerator: '1', denominator: '2' } }, response: { kind: 'text', value: '0,5' } },
   { front: 'Länge?', task: { kind: 'calculation', answer: { kind: 'quantity', pairs: [{ value: '5', unit: 'm' }, { value: '500', unit: 'cm' }] } }, response: { kind: 'quantity', value: '500', unit: 'cm' } },
   { front: 'Formel?', task: { kind: 'calculation', answer: { kind: 'formula', value: 'x^2' } }, response: { kind: 'text', value: 'x\\cdot x' } },
@@ -28,7 +32,7 @@ describe('typed tasks', () => {
     const [restored] = await importJsonFile(new File([JSON.stringify(data)], 'tasks.json'))
     expect(restored!.cards[0]).toEqual(original)
     expect(restored!.cardStats?.[original.id]?.reviews).toBe(8)
-    expect(evaluateResponse(restored!.cards[0]!, response)?.verdict ?? 'self').toBe(['short_text', 'long_text'].includes(task.kind) || task.kind === 'calculation' && task.answer.kind === 'formula' ? 'self' : 'correct')
+    expect(evaluateResponse(restored!.cards[0]!, response)?.verdict ?? 'self').toBe(['short_text', 'long_text'].includes(task.kind) ? 'self' : 'correct')
   })
   it('keeps legacy cards untyped and does not turn numeric answers into text similarity', () => {
     const legacy = createCard('Zahl?', '-42')
@@ -212,4 +216,36 @@ it('keeps statistics when repairing duplicate imported card IDs', () => {
   const deck = normalizeAppData({ decks: [{ name: 'D', cards: [{ id: 'same', front: 'Q', back: 'A' }, { id: 'same', front: 'Q2', back: 'A2' }], cardStats: { same: { reviews: 7, again: 1, hard: 2 } } }] }, '2026-12-11').decks[0]!
   expect(deck.cards[0]!.id).not.toBe(deck.cards[1]!.id)
   for (const card of deck.cards) expect(deck.cardStats?.[card.id]?.reviews).toBe(7)
+})
+
+describe('number rules', () => {
+  it.each([
+    ['3.14159', { decimals: 2 }, '3.14', '3,14499', '3.145'],
+    ['-1.235', { decimals: 2 }, '-1.24', '-1.24', '-1.23499'],
+    ['-1/2', { decimals: 0 }, '-1', '-1', '0'],
+    ['1/3', { decimals: 2 }, '0.33', '0.33', '0.34'],
+    ['1.23456e-6', { significant: 3 }, '0.00000123', '1,23e-6', '1.24e-6'],
+    ['9.995', { significant: 3 }, '10.0', '10', '9.99'],
+    ['999.5', { significant: 3 }, '1000', '1001', '999'],
+    ['0', { significant: 2 }, '0', '-0', '1e-1000'],
+    ['9007199254740993.5', { decimals: 0 }, '9007199254740994', '9007199254740994', '9007199254740993'],
+  ] as const)('rounds both sides for %s', (value, rule, display, match, mismatch) => {
+    const answer = { kind: 'number', value, ...rule } as const
+    expect(numberEqual(match, answer)).toBe(true)
+    expect(numberEqual(mismatch, answer)).toBe(false)
+    expect(numberEqual('invalid', answer)).toBe(false)
+    expect(taskSolution({ kind: 'calculation', answer }, '')).toBe(display)
+  })
+  it('uses inclusive relative bounds even for negative, tiny and zero targets', () => {
+    const answer = { kind: 'number', value: '-1.2e-6', relativeTolerance: '0.01' } as const
+    for (const n of ['-1.212e-6', '-1.188e-6']) expect(numberEqual(n, answer)).toBe(true)
+    for (const n of ['-1.21201e-6', '-1.18799e-6']) expect(numberEqual(n, answer)).toBe(false)
+    expect(numberEqual('1e-1000', { ...answer, value: '0' })).toBe(false)
+    expect(numberEqual('0', { ...answer, value: '0' })).toBe(true)
+  })
+  it.each([{ decimals: -1 }, { decimals: 16 }, { decimals: 1.5 }, { significant: 0 }, { significant: 16 },
+    { relativeTolerance: '-1' }, { relativeTolerance: 'bad' }, { decimals: 0, tolerance: '0' },
+    { significant: 3, decimals: 2 }, { tolerance: '1', relativeTolerance: '0.1' }])('rejects invalid rules %o', rule => {
+    expect(() => normalizeTask({ kind: 'calculation', answer: { kind: 'number', value: '2', ...rule } }, '')).toThrow()
+  })
 })

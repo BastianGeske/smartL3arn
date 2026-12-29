@@ -29,7 +29,7 @@ async function apply() {
   saving.value = true; error.value = ''
   try {
     await library.applyJsonSupplement(props.deckId, preview.payload, preview.plan.source)
-    ui.showToast('supplement.saved', { added: preview.plan.added, updated: preview.plan.updated })
+    ui.showToast('supplement.saved', { added: preview.plan.added, updated: preview.plan.updated, deleted: preview.plan.deleted })
     emit('applied')
   } catch (cause) { error.value = t(cause instanceof SupplementError ? cause.key : 'supplement.saveFailed') }
   finally { saving.value = false }
@@ -45,19 +45,20 @@ async function apply() {
       </div>
       <div class="modal-body">
         <p class="field-hint supplement-filename">{{ preview.filename }} · {{ library.deckById(deckId)?.name }}</p>
-        <p role="status">{{ t('supplement.counts', { added: preview.plan.added, updated: preview.plan.updated, unchanged: preview.plan.unchanged }) }}</p>
+        <p role="status">{{ t('supplement.counts', { added: preview.plan.added, updated: preview.plan.updated, unchanged: preview.plan.unchanged, deleted: preview.plan.deleted }) }}</p>
         <p class="field-hint">{{ t('supplement.preserve') }}</p>
         <p class="field-hint">{{ t('supplement.matching') }}</p>
+        <p v-if="preview.plan.deleted" class="form-error">{{ t('supplement.deleteWarning', { count: preview.plan.deleted }) }}</p>
         <p v-if="!preview.plan.changes.length">{{ t('supplement.noChanges') }}</p>
         <ul class="supplement-changes">
-          <li v-for="change in visible" :key="change.after.id">
-            <strong>{{ t(change.before ? 'supplement.update' : 'supplement.add') }}</strong>
+          <li v-for="change in visible" :key="change.after?.id ?? change.before?.id">
+            <strong>{{ t(!change.after ? 'supplement.delete' : change.before ? 'supplement.update' : 'supplement.add') }}</strong>
             <div v-if="change.before" class="supplement-content">
               <h3>{{ t('supplement.before') }}</h3>
               <p>{{ change.before.front }}</p><p>{{ change.before.back }}</p>
               <details v-if="change.before.task"><summary>{{ t('supplement.task') }}</summary><pre>{{ JSON.stringify(change.before.task, null, 2) }}</pre></details>
             </div>
-            <div class="supplement-content">
+            <div v-if="change.after" class="supplement-content">
               <h3>{{ t('supplement.after') }}</h3>
               <p>{{ change.after.front }}</p><p>{{ change.after.back }}</p>
               <details v-if="change.after.task"><summary>{{ t('supplement.task') }}</summary><pre>{{ JSON.stringify(change.after.task, null, 2) }}</pre></details>
@@ -73,7 +74,7 @@ async function apply() {
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" type="button" :disabled="saving" @click="close">{{ t('common.cancel') }}</button>
-        <button class="btn btn-primary" type="button" :disabled="saving || !preview.plan.changes.length" @click="apply">{{ t('supplement.apply') }}</button>
+        <button class="btn btn-primary" type="button" :disabled="saving || !preview.plan.changes.length" @click="apply">{{ t(preview.plan.deleted ? 'supplement.applyDelete' : 'supplement.apply', { count: preview.plan.deleted }) }}</button>
       </div>
     </div>
   </div>

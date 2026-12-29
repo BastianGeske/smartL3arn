@@ -1,7 +1,7 @@
 export interface WorkingStep { kind: 'text' | 'math'; value: string }
 export interface TaskItem { id: string; text: string }
 export type CalculationAnswer =
-  | { kind: 'number'; value: string; tolerance?: string }
+  | { kind: 'number'; value: string; tolerance?: string; relativeTolerance?: string; decimals?: number; significant?: number }
   | { kind: 'fraction'; numerator: string; denominator: string; reduced?: boolean }
   | { kind: 'quantity'; pairs: { value: string; unit: string }[]; tolerance?: string }
   | { kind: 'formula'; value: string }
@@ -22,6 +22,8 @@ export class TaskValidationError extends Error { code: 'invalid' | 'unknownType'
 export function normalizeTask(value: unknown, front: string): TaskDefinition
 export function taskSolution(task: TaskDefinition, front: string): string | null
 export function parseNumeric(value: string): { numerator: bigint; denominator: bigint } | null
+export function numberEqual(actual: string, answer: Extract<CalculationAnswer, { kind: 'number' }>): boolean
+export function relativePercent(value: string): string
 export function numericEqual(left: string, right: string, tolerance?: string): boolean
 export function fractionValue(numerator: string, denominator: string): string | null
 

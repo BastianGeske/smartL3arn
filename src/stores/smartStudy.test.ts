@@ -180,7 +180,7 @@ describe('typed task evaluation', () => {
     expect(bridge.evaluateAnswer).toHaveBeenCalledOnce()
     expect(bridge.evaluateAnswer.mock.calls[0]![0]).toMatchObject({
       referenceAnswer: reference, referenceWorking: steps, userWorking: 'Mein Rechenweg',
-      evaluationScope: answer.kind === 'formula' ? 'answer_and_working' : 'working',
+      evaluationScope: 'working',
     })
     expect(smart.session!.phase).toBe('reviewing')
     expect(smart.evaluationError).toBeNull()
@@ -188,7 +188,7 @@ describe('typed task evaluation', () => {
   })
   it('excludes solution steps and explanation from formula evaluation without user working', async () => {
     await calculation({ kind: 'calculation', answer: { kind: 'formula', value: 'x^2' }, solutionSteps: [{ kind: 'math', value: 'x*x' }], explanation: 'Erklärung' })
-    smart.setResponse({ kind: 'text', value: 'x*x' })
+    smart.setResponse({ kind: 'text', value: 'x*x+1' })
     bridge.evaluateAnswer.mockResolvedValue({ ok: true, result: { verdict: 'correct', feedback: 'Richtig.' } })
     await smart.checkAnswer()
     expect(bridge.evaluateAnswer.mock.calls[0]![0].referenceAnswer).toBe('\\(x^2\\)')
@@ -198,6 +198,11 @@ describe('typed task evaluation', () => {
     { answer: { kind: 'number', value: '4' }, response: { kind: 'text', value: '+004,00' } },
     { answer: { kind: 'fraction', numerator: '1', denominator: '2' }, response: { kind: 'text', value: '0.5' } },
     { answer: { kind: 'quantity', pairs: [{ value: '5', unit: 'm' }] }, response: { kind: 'quantity', value: '5', unit: 'm' } },
+    { answer: { kind: 'formula', value: 'x^2' }, response: { kind: 'text', value: 'x*x' } },
+    { answer: { kind: 'formula', value: 'A=\\pi r^2' }, response: { kind: 'text', value: '\\pi r^2' } },
+    { answer: { kind: 'formula', value: 'x' }, response: { kind: 'text', value: '2\\frac{x}{2}' } },
+    { answer: { kind: 'formula', value: '\\sqrt{x}' }, response: { kind: 'text', value: '\\sqrt{x}' } },
+    { answer: { kind: 'number', value: '3.14159', decimals: 2 }, response: { kind: 'text', value: '3.14' } },
   ])('keeps matching $answer.kind results local in AI mode', async ({ answer, response }) => {
     await calculation({ kind: 'calculation', answer })
     smart.setResponse(response)
@@ -299,10 +304,25 @@ describe('typed task evaluation', () => {
     expect(smart.session!.phase).toBe('asking')
     expect(bridge.evaluateAnswer).not.toHaveBeenCalled()
   })
-  it('leaves free formulas for self-assessment in local mode', async () => {
-    await calculation({ kind: 'calculation', answer: { kind: 'formula', value: '4' } })
+  it('includes the rounding rule with the reference for an AI second opinion', async () => {
+    await calculation({ kind: 'calculation', answer: { kind: 'number', value: '3.14159', decimals: 2 } })
+    smart.setResponse({ kind: 'text', value: '3.16' })
+    bridge.evaluateAnswer.mockResolvedValue({ ok: true, result: { verdict: 'incorrect', feedback: 'Incorrect.' } })
+    await smart.checkAnswer()
+    expect(bridge.evaluateAnswer.mock.calls[0]![0].referenceAnswer).toMatch(/^3\.14\n.*2 (Nachkommastellen|decimal places)/)
+  })
+  it('grades a counterexample locally without AI', async () => {
+    await calculation({ kind: 'calculation', answer: { kind: 'formula', value: 'x^2' } })
     useSettingsStore().smartConfig.evaluationMode = 'local'
-    smart.setResponse({ kind: 'text', value: '2+2' })
+    smart.setResponse({ kind: 'text', value: 'x' })
+    await smart.checkAnswer()
+    expect(smart.session!.evaluation).toMatchObject({ source: 'local', verdict: 'incorrect' })
+    expect(bridge.evaluateAnswer).not.toHaveBeenCalled()
+  })
+  it('leaves free formulas for self-assessment in local mode', async () => {
+    await calculation({ kind: 'calculation', answer: { kind: 'formula', value: 'y^2=4' } })
+    useSettingsStore().smartConfig.evaluationMode = 'local'
+    smart.setResponse({ kind: 'text', value: 'y^2=2+2' })
     await smart.checkAnswer()
     expect(smart.session!.selfAssessment).toBe(true)
     expect(smart.session!.evaluation).toBeNull()
@@ -320,8 +340,8 @@ describe('typed task evaluation', () => {
     expect(smart.session!.workingEvaluation?.verdict).toBe('incorrect')
   })
   it('checks a formula and working with one request and independent feedback', async () => {
-    await calculation({ kind: 'calculation', answer: { kind: 'formula', value: '4' } })
-    smart.setResponse({ kind: 'text', value: '2+2' })
+    await calculation({ kind: 'calculation', answer: { kind: 'formula', value: 'y^2=4' } })
+    smart.setResponse({ kind: 'text', value: 'y^2=2+2' })
     smart.session!.working = [{ kind: 'text', value: 'Ich addiere zwei und zwei.' }]
     bridge.evaluateAnswer.mockResolvedValue({ ok: true, result: { verdict: 'correct', feedback: 'Ergebnis richtig.', working: { verdict: 'correct', feedback: 'Rechenweg richtig.' } } })
     await smart.checkAnswer()

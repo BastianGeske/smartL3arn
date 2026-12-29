@@ -46,7 +46,20 @@ app.whenReady().then(async () => {
     { id: 'libraries', left: 'Bibliotheksverwalter', right: 'Installiert, aktualisiert und verwaltet die verwendeten Bibliotheken.' },
   ] } }] }, { today: '2000-01-01' }).cards[0]
   longMatching.id = 'matching-long'
-  deck.cards.push(longMatching)
+  const mathCards = normalizeDeck({ cards: [
+    { id: 'algebra', front: 'Multipliziere x mit x.', task: { kind: 'calculation', answer: { kind: 'formula', value: 'x^2' } } },
+    { id: 'compact-fraction', front: 'Schreibe einen halben Anteil als Bruch.', task: { kind: 'calculation', answer: { kind: 'formula', value: '1/2' } } },
+    { id: 'mixed-fraction', front: 'Schreibe zweieinhalb als Bruch.', task: { kind: 'calculation', answer: { kind: 'formula', value: '\\frac{5}{2}' } } },
+    { id: 'variable-fraction', front: 'Vereinfache den Term.', task: { kind: 'calculation', answer: { kind: 'formula', value: 'x' } } },
+    { id: 'identical-root', front: 'Schreibe die Wurzel aus x.', task: { kind: 'calculation', answer: { kind: 'formula', value: '\\sqrt{x}' } } },
+    { id: 'compact-root', front: 'Schreibe die Wurzel aus 2.', task: { kind: 'calculation', answer: { kind: 'formula', value: '\\sqrt{2}' } } },
+    { id: 'symbolic-power', front: 'Schreibe 2 hoch n.', task: { kind: 'calculation', answer: { kind: 'formula', value: '2^n' } } },
+    { id: 'numeric-product', front: 'Berechne 3 mal 4.', task: { kind: 'calculation', answer: { kind: 'formula', value: '12' } } },
+    { id: 'variable-product', front: 'Multipliziere x mit 2.', task: { kind: 'calculation', answer: { kind: 'formula', value: '2x' } } },
+    { id: 'compound-root', front: 'Schreibe die Formel für die Pendeldauer.', task: { kind: 'calculation', answer: { kind: 'formula', value: '2\\pi\\sqrt{\\frac{l}{g}}' } } },
+    { id: 'rounding', front: 'Berechne ein Drittel.', task: { kind: 'calculation', answer: { kind: 'number', value: '1/3', decimals: 2 } } },
+  ] }, { today: '2000-01-01' }).cards
+  deck.cards.push(longMatching, ...mathCards)
   fixture = { decks: [deck] }
   fs.mkdirSync(output, { recursive: true })
   const win = new BrowserWindow({ show: false, width: 1100, height: 820, webPreferences: {
@@ -83,7 +96,7 @@ app.whenReady().then(async () => {
     await route('#/smart/session')
     await until('Boolean(document.querySelector(".task-response"))', 'Answer control did not render')
   }
-  const cards = process.argv.includes('--quick') ? deck.cards.filter(card => card.id === 'formula') : deck.cards
+  const cards = process.argv.includes('--quick') ? deck.cards.filter(card => ['formula', 'algebra', 'compact-fraction', 'mixed-fraction', 'variable-fraction', 'identical-root', 'compact-root', 'symbolic-power', 'numeric-product', 'variable-product', 'compound-root'].includes(card.id)) : deck.cards
   for (const width of [1100, 390]) {
     win.setContentSize(width, 820)
     for (const card of cards) {
@@ -92,7 +105,7 @@ app.whenReady().then(async () => {
       await run('scrollTo(0,0)')
       await capture(`${width}-${card.id}-question`)
       await run(`(async()=>{
-        const task=${JSON.stringify(card.task)}, back=${JSON.stringify(card.back)};
+        const {task,back,id}=${store('smart-study')}.currentCard;
         const pause=()=>new Promise(resolve=>setTimeout(resolve,20));
         const input=async(element,value)=>{if(!element)throw new Error('Missing input');element.value=value;element.dispatchEvent(new Event('input',{bubbles:true}));element.dispatchEvent(new Event('change',{bubbles:true}));await pause()};
         const area=document.querySelector('.task-response');
@@ -101,7 +114,20 @@ app.whenReady().then(async () => {
           const a=task.answer;
           if(a.kind==='fraction'){const fields=area.querySelectorAll('input');await input(fields[0],a.numerator);await input(fields[1],a.denominator)}
           else if(a.kind==='quantity'){const fields=area.querySelectorAll('input');const p=a.pairs.at(-1);await input(fields[0],p.value);await input(fields[1],p.unit)}
-          else if(a.kind==='formula')await input(area.querySelector('math-field'),a.value);
+          else if(id==='compact-fraction'){
+            const field=area.querySelector('math-field');
+            for(const character of '1/2')field.executeCommand('typedText',character,{simulateKeystroke:true});
+            field.dispatchEvent(new Event('input',{bubbles:true}));await pause();
+          }
+          else if(['compact-root','symbolic-power','numeric-product','variable-product'].includes(id)){
+            const field=area.querySelector('math-field');
+            if(id==='compact-root')field.insert('\\\\sqrt{#0}');
+            const typed=id==='compact-root'?'2':id==='symbolic-power'?'2^n':id==='numeric-product'?'3*4':'x*2';
+            for(const character of typed)field.executeCommand('typedText',character,{simulateKeystroke:true});
+            field.dispatchEvent(new Event('input',{bubbles:true}));await pause();
+          }
+          else if(a.kind==='formula')await input(area.querySelector('math-field'),id==='algebra'?'x\\\\cdot x':id==='mixed-fraction'?'2\\\\frac{1}{2}':id==='variable-fraction'?'2\\\\frac{x}{2}':id==='formula'?'r^2\\\\pi':a.value);
+          else if(id==='rounding')await input(area.querySelector('input'),'0,3333');
           else await input(area.querySelector('input'),a.value);
         }else if(task.kind==='single_choice'||task.kind==='multiple_choice'){
           for(const id of task.correctIds){const option=task.options.find(o=>o.id===id);Array.from(area.querySelectorAll('label')).find(l=>l.textContent.trim()===option.text).querySelector('input').click();await pause()}
@@ -110,6 +136,11 @@ app.whenReady().then(async () => {
         else if(task.kind==='matching')for(const p of task.pairs)await input(Array.from(area.querySelectorAll('label')).find(l=>l.textContent.includes(p.left)).querySelector('select'),p.id);
       })()`)
       await wait(50)
+      if (card.id === 'compact-fraction') assert.equal(await run('document.querySelector("math-field").value'), '\\frac12')
+      if (card.id === 'compact-root') assert.equal(await run('document.querySelector("math-field").value'), '\\sqrt2')
+      if (card.id === 'symbolic-power') assert.equal(await run('document.querySelector("math-field").value'), '2^{n}')
+      if (card.id === 'numeric-product') assert.equal(await run('document.querySelector("math-field").value'), '3\\cdot4')
+      if (card.id === 'variable-product') assert.equal(await run('document.querySelector("math-field").value'), 'x\\cdot2')
       if (card.task.kind === 'matching') {
         const layout = await run(`(()=>{const rows=Array.from(document.querySelectorAll('.task-match-row'));return {
           gaps: rows.slice(1).map((row,i)=>row.getBoundingClientRect().top-rows[i].getBoundingClientRect().bottom),
@@ -135,7 +166,7 @@ app.whenReady().then(async () => {
       await run("document.querySelector('.smart-answer-actions .btn-primary').click()")
       await until(`${store('smart-study')}.session.phase==='reviewing'`, `Answer not checked: ${card.id}`)
       const result = await run(`({verdict:${store('smart-study')}.session.evaluation?.verdict,self:${store('smart-study')}.session.selfAssessment})`)
-      if (card.id === 'formula' || ['short_text', 'long_text'].includes(card.task.kind)) assert.equal(result.self, true)
+      if (card.id === 'mixed-fraction' || ['short_text', 'long_text'].includes(card.task.kind)) assert.equal(result.self, true)
       else assert.equal(result.verdict, 'correct', `Incorrect evaluation: ${card.id}`)
       await capture(`${width}-${card.id}-feedback`)
       if (card.task.kind === 'matching') {

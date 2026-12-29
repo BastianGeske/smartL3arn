@@ -30,6 +30,7 @@ const router = useRouter()
 const settings = useSettingsStore()
 const library = useLibraryStore()
 const smart = useSmartStudyStore()
+const studyRoot = ref<HTMLElement>()
 
 const workspaceContext = computed(() => ({
   owner: JSON.stringify(['card', smart.currentDeck?.id, smart.currentCard?.id]),
@@ -73,18 +74,10 @@ const stopAvailabilityRefresh = watch(() => smart.isDone, (done, _previous, onCl
 }, { immediate: true })
 const hasWorking = computed(() => Boolean(workingText(smart.session?.working || [])))
 const workingBand = computed(() => smart.session?.workingEvaluation ? evaluationBand(smart.session.workingEvaluation) : null)
-const usesAI = computed(() => {
-  if (settings.smartConfig.evaluationMode !== 'openrouter') return false
-  const session = smart.session
-  if (session?.phase === 'reviewing') {
-    return session.evaluation?.source === 'openrouter' || session.workingEvaluation?.source === 'openrouter'
-  }
-  // Before submission, show the available evaluator without revealing whether the draft matches.
-  const task = smart.currentCard?.task
-  return !task || ['short_text', 'long_text', 'calculation'].includes(task.kind)
-})
+
 const resultHeading = ref<HTMLElement>()
 const resultQuestion = ref<HTMLElement>()
+const breakHeading = ref<HTMLElement>()
 const whyOpen = ref(false)
 const recommendedRating = computed<Rating | undefined>(() => {
   const verdict = smart.session?.evaluation?.verdict
@@ -92,10 +85,16 @@ const recommendedRating = computed<Rating | undefined>(() => {
 })
 const verdictIcon = computed(() => feedbackBand.value?.band === 'perfect' ? 'check-circle-2' : feedbackBand.value?.band === 'wrong' ? 'x' : 'alert-circle')
 watch(() => [smart.session?.phase, smart.currentCard?.id, smart.session?.index], async ([phase]) => {
-  if (phase === 'reviewing') {
+  if (phase === 'reviewing' && !smart.isDone && !smart.isBreak) {
     whyOpen.value = !!smart.session?.elaboration.trim()
-    await nextTick(); (resultHeading.value || resultQuestion.value)?.focus({ preventScroll: true })
+    await nextTick()
+    if (!smart.isDone && !smart.isBreak) (resultHeading.value || resultQuestion.value)?.focus({ preventScroll: true })
   }
+}, { immediate: true })
+watch(() => smart.isBreak, async isBreak => {
+  if (!isBreak) return
+  await nextTick()
+  if (smart.isBreak) breakHeading.value?.focus()
 }, { immediate: true })
 const answerDisplay = computed(() => smart.currentCard?.task?.kind === 'calculation' && smart.currentCard.task.answer.kind === 'formula' && smart.session?.typedAnswer ? `\\(${smart.session.typedAnswer}\\)` : smart.session?.typedAnswer || '')
 
@@ -121,6 +120,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  smart.clearUndoRating()
   stopAvailabilityRefresh()
   smart.stopTimer()
   window.removeEventListener('keydown', handleKeydown)
@@ -137,15 +137,10 @@ function handleKeydown(event: KeyboardEvent): void {
     }
     return
   }
-  if (session.phase === 'reviewing' && ['1', '2', '3', '4'].includes(event.key)) {
-    if (target.closest('textarea, input, select, math-field, [contenteditable="true"]')) return
-    event.preventDefault()
-    void rate((Number(event.key) - 1) as Rating)
-  }
 }
 
 function focusCurrentInput(): void {
-  if (Capacitor.isNativePlatform() || window.matchMedia('(pointer: coarse)').matches) return
+  if (smart.isDone || smart.isBreak || Capacitor.isNativePlatform() || window.matchMedia('(pointer: coarse)').matches) return
   if (settings.smartConfig.techniques.typeRecall) {
     document.querySelector<HTMLElement>('.task-response input, .task-response textarea, .task-response math-field, .task-response select')?.focus()
   } else {
@@ -156,6 +151,12 @@ function focusCurrentInput(): void {
 async function rate(rating: Rating): Promise<void> {
   await smart.rate(rating)
   await nextTick(focusCurrentInput)
+}
+
+async function undoRating(): Promise<void> {
+  if (!await smart.undoRating()) return
+  await nextTick()
+  studyRoot.value?.querySelector<HTMLElement>('.rating-button, .completion-title')?.focus()
 }
 
 async function startNext(): Promise<void> {
@@ -171,7 +172,7 @@ async function exit(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="smart.session" class="study-shell" :class="{ 'smart-study-shell': !smart.isDone && !smart.isBreak }">
+  <div v-if="smart.session" ref="studyRoot" class="study-shell" :class="{ 'smart-study-shell': !smart.isDone && !smart.isBreak }">
     <StudyHeader
       :title="t(smart.currentItem?.purpose === 'practice' ? 'study.practice' : 'nav.smart')"
       :progress="smart.isDone || smart.isBreak ? 100 : progress"
@@ -179,13 +180,17 @@ async function exit(): Promise<void> {
       :smart-timer="timerLabel"
       :compact="!smart.isDone && !smart.isBreak"
       :session-stats="smart.isDone || smart.isBreak ? undefined : smart.session.sessionStats"
+      :can-undo="smart.canUndoRating"
+      :undo-busy="smart.ratingBusy"
+      :rating-undone="smart.ratingUndone"
       @exit="exit"
+      @undo="undoRating"
     />
 
     <main v-if="smart.isBreak" class="smart-break-screen">
       <div class="break-icon"><AppIcon :name="smart.session.breakDone ? 'check' : 'coffee'" :size="22" /></div>
       <p class="completion-kicker">{{ smart.session.breakDone ? t('smart.breakReady') : t('smart.pomodoroBreak') }}</p>
-      <h1 class="completion-title" tabindex="-1">
+      <h1 ref="breakHeading" class="completion-title" tabindex="-1">
         {{ smart.session.breakDone ? t('smart.breakComplete') : t('smart.pause') }}
       </h1>
       <div class="smart-break-timer-wrap">
@@ -259,11 +264,7 @@ async function exit(): Promise<void> {
             aria-labelledby="smart-question-label"
             aria-describedby="smart-question-content"
           >
-            <SmartCardMeta
-              :deck-name="smart.currentDeck.name"
-              :ai="usesAI"
-              :mode-label="t(smart.currentItem?.purpose === 'practice' ? 'study.practice' : 'smart.scheduled')"
-            />
+            <SmartCardMeta :deck-name="smart.currentDeck.name" />
             <StudyCardBody :key="`${smart.currentCard.id}:${smart.session.index}`" :card="smart.currentCard" side="question" :interactive="settings.smartConfig.techniques.typeRecall" label-id="smart-question-label" content-id="smart-question-content">
               <template v-if="smart.currentCard.task?.kind === 'cloze' && settings.smartConfig.techniques.typeRecall" #content>
                 <TaskResponse :task="smart.currentCard.task" :front="smart.currentCard.front" :model-value="smart.session.response || { kind: 'fields', values: {} }" :disabled="smart.session.isEvaluating" @update:model-value="smart.setResponse" @submit="smart.checkAnswer" />
@@ -345,7 +346,7 @@ async function exit(): Promise<void> {
         <template v-else>
           <div class="smart-result">
             <section ref="resultQuestion" class="smart-card-block smart-card-front compact smart-result-question" tabindex="-1" :aria-label="t('study.question')">
-              <span class="smart-deck-tag"><AppIcon name="book-open" :size="14" />{{ smart.currentDeck.name }}</span>
+              <SmartCardMeta :deck-name="smart.currentDeck.name" />
               <StudyCardBody :card="smart.currentCard" side="question" interactive />
             </section>
 
@@ -395,12 +396,10 @@ async function exit(): Promise<void> {
           </div>
 
           <details :key="`${smart.currentCard.id}:${smart.session.index}`" v-if="settings.smartConfig.techniques.whyPrompt" class="smart-why" :open="whyOpen">
-            <summary>{{ t('smart.why') }} <span class="muted">{{ t('common.optional') }}</span></summary>
-            <label class="field-label" for="smart-why-input">
-              {{ t('smart.why') }}
-            </label>
+            <summary id="smart-why-label">{{ t('smart.why') }} <span class="muted">{{ t('common.optional') }}</span></summary>
             <textarea
               id="smart-why-input"
+              aria-labelledby="smart-why-label"
               v-model="smart.session.elaboration"
               class="textarea"
               rows="2"
@@ -408,7 +407,7 @@ async function exit(): Promise<void> {
             />
           </details>
 
-          <StudyRatingButtons class="smart-rating-buttons" :recommended-rating="recommendedRating" @rate="rate" />
+          <StudyRatingButtons class="smart-rating-buttons" :recommended-rating="recommendedRating" :disabled="smart.ratingBusy" @rate="rate" />
           </div>
         </template>
       </div>

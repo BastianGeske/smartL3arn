@@ -115,7 +115,7 @@ function restart() { stop(); draft.value = { ...fresh(), attempt: draft.value.at
     </section>
     <div ref="preview" class="coding-preview" />
     <div class="path-actions"><button class="btn btn-quiet btn-sm" :disabled="disabled || running" @click="showHelp('hint')">{{ t('path.hint') }}</button><button class="btn btn-quiet btn-sm" :disabled="disabled || running" @click="showHelp('lesson')">{{ t('path.reread') }}</button><button class="btn btn-quiet btn-sm" :disabled="disabled || running" @click="showHelp('solution')">{{ t('path.solution') }}</button></div>
-    <div v-if="help" class="path-example"><pre v-if="help === 'solution'">{{ activity.solution }}</pre><template v-else-if="help === 'lesson'"><MathContent :text="objective.explanation" format-bold /><MathContent :text="objective.example" format-bold /></template><MathContent v-else :text="activity.hint" format-bold /></div>
+    <div v-if="help" class="path-example"><MathContent v-if="help === 'solution'" :text="activity.solution" /><template v-else-if="help === 'lesson'"><MathContent :text="objective.explanation" format-bold /><MathContent :text="objective.example" format-bold /></template><MathContent v-else :text="activity.hint" format-bold /></div>
   </section>
 </template>
 <style>

@@ -4,6 +4,8 @@
 
 OpenRouter evaluation is optional in macOS/Windows Electron and native iOS/Android. The browser uses local evaluation. AI feedback judges the submitted content; the learner still chooses the review rating. A suggested button in Smart Study does not apply a rating.
 
+Answer and working feedback is requested in one to three complete sentences and displayed without truncating it at 240 characters. The existing output token budget still applies. Learning-path criterion reasons retain their separate format and length limits. Feedback already truncated by an older app version cannot be reconstructed locally; a new evaluation is needed to obtain a new explanation.
+
 ## Set up a key
 
 1. Create a personal inference key on the [OpenRouter keys page](https://openrouter.ai/settings/keys). Management keys cannot evaluate answers.

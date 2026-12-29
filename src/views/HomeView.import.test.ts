@@ -61,3 +61,33 @@ it('distinguishes an empty library, empty decks and completed reviews', async ()
   await flushPromises()
   expect(wrapper.get('.page-subtitle').text()).toBe(t('review.noCards'))
 })
+
+it('shows Today for due cards even when no future review date exists', async () => {
+  const library = useLibraryStore()
+  const deck = await library.createDeck('Due')
+  await library.addCard(deck.id, 'Question', 'Answer')
+  await flushPromises()
+  const metric = wrapper.findAll('.summary-item').at(-1)!
+  expect(metric.text()).toContain(t('library.reviewToday'))
+  expect(metric.text()).not.toContain(t('library.clear'))
+})
+
+it('shows a future review date and a neutral state for an empty library', async () => {
+  expect(wrapper.findAll('.summary-item').at(-1)!.text()).toContain(t('library.notScheduled'))
+  const library = useLibraryStore()
+  const created = await library.createDeck('Future')
+  const deck = library.deckById(created.id)!
+  await library.addCard(deck.id, 'Question', 'Answer')
+  deck.cards[0]!.dueDate = '2099-01-02'
+  await flushPromises()
+  const { formatDateLabel } = await import('../domain/dates')
+  expect(wrapper.findAll('.summary-item').at(-1)!.text()).toContain(formatDateLabel('2099-01-02'))
+})
+
+it('keeps the existing best-streak metric when review history exists', async () => {
+  const created = await useLibraryStore().createDeck('History')
+  const deck = useLibraryStore().deckById(created.id)!
+  deck.sessions = [{ date: '2026-01-01', reviewed: 1, again: 0, hard: 0, good: 1, easy: 0 }]
+  await flushPromises()
+  expect(wrapper.findAll('.summary-item').at(-1)!.text()).toContain(t('library.bestStreak'))
+})

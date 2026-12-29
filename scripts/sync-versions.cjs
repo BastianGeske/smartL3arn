@@ -23,11 +23,22 @@ async function syncVersions({ root = process.cwd(), prepare = false, check = fal
   if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) {
     throw new Error('package.json and package-lock.json versions differ; no files changed.')
   }
+  const next = pkg.nextReleaseVersion
+  if (next !== undefined) {
+    const nextMatch = typeof next === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(next)
+    const currentParts = match.slice(1).map(Number)
+    const nextParts = nextMatch && nextMatch.slice(1).map(Number)
+    const difference = nextParts && nextParts.findIndex((value, i) => value !== currentParts[i])
+    if (!nextParts || nextParts.some(value => !Number.isSafeInteger(value)) || difference === -1 || nextParts[difference] < currentParts[difference]) {
+      throw new Error('nextReleaseVersion must be a stable version higher than the current version; no files changed.')
+    }
+  }
   if (prepare) {
-    if (pkg.nativeBuildNumber === 9999 || Number(match[3]) === Number.MAX_SAFE_INTEGER) {
+    if (pkg.nativeBuildNumber === 9999 || (next === undefined && Number(match[3]) === Number.MAX_SAFE_INTEGER)) {
       throw new Error('Release version or native build number is exhausted; no files changed.')
     }
-    pkg.version = `${match[1]}.${match[2]}.${Number(match[3]) + 1}`
+    pkg.version = next ?? `${match[1]}.${match[2]}.${Number(match[3]) + 1}`
+    delete pkg.nextReleaseVersion
     pkg.nativeBuildNumber += 1
     lock.version = pkg.version
     lock.packages[''].version = pkg.version

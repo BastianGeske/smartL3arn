@@ -38,7 +38,7 @@ npm run build:all  # both
 npm run build:web  # web bundle only
 ```
 
-`package.json` is the shared source of the app version and `nativeBuildNumber` for Android and iOS. Each desktop release command (`build`, `build:win`, or `build:all`) runs `release:prepare` once: it increments the patch version and native build number, updates `package-lock.json`, and synchronizes Android and both iOS configurations. This creates no Git commit or tag. All targets in one `build:all` run share the same version and build number. Development starts, web builds and mobile copy/sync commands do not increment either value.
+`package.json` is the shared source of the app version and `nativeBuildNumber` for Android and iOS. Each desktop release command (`build`, `build:win`, or `build:all`) runs `release:prepare` once: it increments the patch version and native build number, updates `package-lock.json`, and synchronizes Android and both iOS configurations. An optional `nextReleaseVersion` in `package.json` selects a higher stable version for the next release preparation instead of the automatic patch increment. Preparation consumes that value once; subsequent releases resume patch increments. Development and sync commands preserve the pending target. This creates no Git commit or tag. All targets in one `build:all` run share the same version and build number. Development starts, web builds and mobile copy/sync commands do not increment either value.
 
 ```sh
 npm run version:sync     # copy current version/build number to Android and iOS; no increment

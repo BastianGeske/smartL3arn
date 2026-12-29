@@ -18,6 +18,32 @@ it('preserves intervals, shortcuts and disabled behavior with a recommendation',
   expect(wrapper.findAll('strong')).toHaveLength(4)
   expect(wrapper.findAll('button').map(button => button.attributes('aria-keyshortcuts'))).toEqual(['1','2','3','4'])
   await wrapper.get('.is-recommended').trigger('click')
+  await wrapper.get('.is-recommended').trigger('keydown', { key: '3' })
+  expect(wrapper.emitted('rate')).toBeUndefined()
+  wrapper.unmount()
+})
+it.each(['1', '2', '3', '4'])('rates once with %s while a rating button has focus', async key => {
+  const wrapper = mount(StudyRatingButtons, { attachTo: document.body })
+  const button = wrapper.get('button')
+  button.element.focus()
+  await button.trigger('keydown', { key })
+  expect(wrapper.emitted('rate')).toEqual([[Number(key) - 1]])
+  wrapper.unmount()
+})
+it.each([
+  { ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true },
+  { isComposing: true }, { repeat: true }, { key: 'Enter' }, { key: ' ' },
+])('does not rate for an unrelated or modified key %j', async options => {
+  const wrapper = mount(StudyRatingButtons)
+  await wrapper.get('button').trigger('keydown', { key: '2', ...options })
+  expect(wrapper.emitted('rate')).toBeUndefined()
+  wrapper.unmount()
+})
+it('respects a previously handled key event', () => {
+  const wrapper = mount(StudyRatingButtons)
+  const event = new KeyboardEvent('keydown', { key: '2', bubbles: true, cancelable: true })
+  event.preventDefault()
+  wrapper.get('button').element.dispatchEvent(event)
   expect(wrapper.emitted('rate')).toBeUndefined()
   wrapper.unmount()
 })
