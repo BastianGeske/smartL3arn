@@ -17,6 +17,8 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
+    // Node's own localStorage would hide the jsdom one in newer Node versions.
+    execArgv: ['--no-experimental-webstorage'],
     setupFiles: ['./src/test/setup.ts'],
     // IndexedDB transactions need real event-loop turns (setImmediate in jsdom).
     fakeTimers: { toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance'] },

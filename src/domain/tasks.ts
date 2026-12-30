@@ -140,7 +140,13 @@ const partEvaluation = (parts: ResponsePart[]): AnswerEvaluation => {
   return { source: 'local', verdict: correct === parts.length ? 'correct' : correct ? 'partially_correct' : 'incorrect',
     feedback: t('task.parts', { correct, total: parts.length }), parts }
 }
-export function evaluateResponse(card: Pick<Card, 'task'>, response: StudyResponse): AnswerEvaluation | null {
+/** A percent sign printed after the gap makes a typed one redundant. */
+function gapNumber(actual: string, expected: string, template: string, id: string): string {
+  const printed = template.split(`{{${id}}}`)[1]
+  if (expected.trim().endsWith('%') || !/^(?:\s|\\[),;])*\\?%/.test(printed || '')) return actual
+  return actual.trim().replace(/\s*%$/, '')
+}
+export function evaluateResponse(card: Pick<Card, 'task'> & { front?: string; question?: string }, response: StudyResponse): AnswerEvaluation | null {
   const task = card.task
   if (!task || task.kind === 'short_text' || task.kind === 'long_text') return null
   if (task.kind === 'calculation') {
@@ -166,7 +172,7 @@ export function evaluateResponse(card: Pick<Card, 'task'>, response: StudyRespon
   if (task.kind === 'cloze') return partEvaluation(task.gaps.map(g => {
     const actual = response.kind === 'fields' ? fieldValue(response.values, g.id) : ''
     const acceptable = [g.answer, ...(g.alternatives || [])]
-    return { label: g.id, expected: g.answer, actual, correct: Boolean(actual.trim()) && acceptable.some(a => g.kind === 'number' ? numericEqual(actual, a, g.tolerance) : textBlankEqual(actual, a)) }
+    return { label: g.id, expected: g.answer, actual, correct: Boolean(actual.trim()) && acceptable.some(a => g.kind === 'number' ? numericEqual(gapNumber(actual, a, card.front ?? card.question ?? '', g.id), a, g.tolerance) : textBlankEqual(actual, a)) }
   }))
   if (task.kind === 'matching') return partEvaluation(task.pairs.map(p => {
     const id = response.kind === 'fields' ? fieldValue(response.values, p.id) : ''

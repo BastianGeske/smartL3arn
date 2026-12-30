@@ -347,8 +347,8 @@ app.whenReady().then(async () => {
   })()`)
   await wait(100)
   const evaluation = await window.webContents.executeJavaScript(`({
-    selfAssessment: document.querySelector('.task-self-assessment strong')?.textContent,
-    answer: document.querySelector('.task-self-assessment .smart-feedback-row')?.textContent,
+    selfAssessment: document.querySelector('.task-self-assessment h2')?.textContent,
+    answer: document.querySelector('.smart-result-answer')?.textContent,
     ratings: document.querySelectorAll('.rating-button').length,
     suggested: document.querySelectorAll('.rating-button.is-suggested').length
   })`)
@@ -497,7 +497,7 @@ app.whenReady().then(async () => {
       }
       window.restoreSmokeStorage = () => { Storage.prototype.setItem = original }
       const input = document.querySelector('.task-cloze input[aria-label="prozent"]')
-      input.value = '25%'
+      input.value = '25x'
       input.dispatchEvent(new Event('input', { bubbles: true }))
       document.querySelector('.path-response-actions .btn-primary').click()
     })()`, true)
@@ -511,7 +511,7 @@ app.whenReady().then(async () => {
   failSave = undefined
   await window.webContents.executeJavaScript(`(async () => {
     const input = document.querySelector('.task-cloze input[aria-label="prozent"]')
-    if (input.value !== '25%' || input.disabled || input.getAttribute('aria-invalid') !== 'true') throw new Error('Malformed blank consumed the check')
+    if (input.value !== '25x' || input.disabled || input.getAttribute('aria-invalid') !== 'true') throw new Error('Malformed blank consumed the check')
     input.value = '25'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     document.querySelector('.path-response-actions .btn-primary').click()

@@ -249,3 +249,27 @@ describe('number rules', () => {
     expect(() => normalizeTask({ kind: 'calculation', answer: { kind: 'number', value: '2', ...rule } }, '')).toThrow()
   })
 })
+
+describe('percent gaps and derivatives', () => {
+  const task = { kind: 'cloze' as const, gaps: [{ id: 'p', kind: 'number' as const, answer: '25' }] }
+  const verdict = (card: { front?: string; question?: string }, value: string) =>
+    evaluateResponse({ ...card, task }, { kind: 'fields', values: { p: value } })?.verdict
+
+  it('accepts a repeated percent sign only when the question already prints it', () => {
+    for (const value of ['25', '25%', '25 %']) expect(verdict({ question: 'Anstieg um {{p}} %' }, value)).toBe('correct')
+    expect(verdict({ front: 'Anstieg um \\({{p}}\\,\\%\\)' }, '25%')).toBe('correct')
+    expect(verdict({ front: 'Anteil: {{p}}' }, '25%')).toBe('incorrect')
+  })
+
+  it('leaves differently written derivatives to self-assessment', () => {
+    const card = { task: { kind: 'calculation' as const, answer: { kind: 'formula' as const, value: '\\frac{dy}{dx}' } } }
+    const check = (value: string) => evaluateResponse(card, { kind: 'text', value })
+    expect(check('\\frac{y}{x}')).toBeNull()
+    expect(check('\\frac{dy}{dx}')?.verdict).toBe('correct')
+    const formula = (expected: string, value: string) => evaluateResponse(
+      { task: { kind: 'calculation', answer: { kind: 'formula', value: expected } } }, { kind: 'text', value })
+    expect(formula('\\frac{d(x^{2})}{dx}', 'x')).toBeNull()
+    expect(formula('\\frac{d^2y}{dx^2}', '\\frac{y}{x}')).toBeNull()
+    expect(formula('\\frac{x}{2}', '0.5x')?.verdict).toBe('correct')
+  })
+})

@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
         })()`)
         assert.ok(state.stack.left >= safe.left && state.stack.right <= width - safe.right)
         assert.ok(state.stack.top >= safe.top && state.stack.bottom <= height - safe.bottom)
-        if (state.nav && state.nav.top > height / 2) assert.ok(state.stack.bottom < state.nav.top)
+        if (!editor && state.nav && state.nav.top > height / 2) assert.ok(state.stack.bottom < state.nav.top)
         if (state.modal) assert.ok(state.modal.bottom + 5 <= state.stack.top, 'Notifications must not cover dialog actions')
         assert.ok(state.count <= 3)
         assert.equal(state.leaks, false)

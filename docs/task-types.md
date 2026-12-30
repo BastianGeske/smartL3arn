@@ -67,6 +67,8 @@ Enthält der Bruch Variablen wie in `2\frac{x}{2}`, gilt er als Produkt.
 Die Prüfung gilt auch für
 bestehende Karten. Sie prüft den Wert des Terms. So gilt bei einer Faktorisierung
 auch der unveränderte Ausgangsterm als gleichwertig.
+Ableitungen wie `\frac{dy}{dx}` gelten nur bei gleicher Schreibweise als richtig.
+Jede andere Antwort dazu bleibt zur Selbsteinschätzung offen.
 
 Stichproben können Unterschiede und Definitionslücken übersehen. Bei einseitig
 undefinierten Stichproben ohne Gegenbeispiel, weniger als 20 gültigen Punkten
@@ -214,7 +216,7 @@ Die [Erstellungsvorlage](flashcard-prompt.md), der
 
 ## Zahlen, Toleranzen und generierte Aufgaben
 
-Punkt und Komma sind Dezimalzeichen: `3.141` und `3,141` bedeuten denselben Wert. `1.000` ist deshalb 1. Für Tausendergruppen eignen sich `1 000`, geschützte oder schmale geschützte Leerzeichen; vollständige deutsche Gruppen vor einem Dezimalkomma wie `1.234,5` werden ebenfalls erkannt. Weitere Eingaben: `50%`, `1 1/2`, `3·10^2`, `3×10^2`, `3 x 10^2`, `3*10^2` und `3e2`. Im Austauschformat möglichst ungegliederte Zahlen verwenden.
+Punkt und Komma sind Dezimalzeichen: `3.141` und `3,141` bedeuten denselben Wert. `1.000` ist deshalb 1. Für Tausendergruppen eignen sich `1 000`, geschützte oder schmale geschützte Leerzeichen; vollständige deutsche Gruppen vor einem Dezimalkomma wie `1.234,5` werden ebenfalls erkannt. Weitere Eingaben: `50%`, `1 1/2`, `3·10^2`, `3×10^2`, `3 x 10^2`, `3*10^2` und `3e2`. Im Austauschformat möglichst ungegliederte Zahlen verwenden. Steht in einer Zahlenlücke das `%` schon im Fragetext direkt hinter der Lücke, darf es mit eingegeben werden: `25%` zählt dort wie `25`.
 
 Für `number` darf höchstens eine Prüfregel gesetzt werden.
 

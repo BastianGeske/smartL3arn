@@ -61,7 +61,7 @@ Select local or AI answer assessment in session setup. Manage keys and test the 
 
 ### Local answer assessment
 
-Free text (legacy cards, `short_text`, `long_text`) is self-assessed against the reference answer. The app does not infer correctness from matching wording, including exact text matches. Formula answers and working also require self-assessment in local mode. AI mode can provide semantic feedback; failures preserve the input without switching evaluators.
+Free text (legacy cards, `short_text`, `long_text`) is self-assessed against the reference answer. The app does not infer correctness from matching wording, including exact text matches. Formula answers are compared locally where the app can do so reliably (see [task types](task-types.md)); derivative notation and other unsupported formulas, as well as working steps, require self-assessment in local mode. AI mode can provide semantic feedback; failures preserve the input without switching evaluators.
 
 Structured choices, true/false, cloze, matching, ordering, and numeric calculations use their declared solutions. Text gaps accept stored answers and alternatives. Numeric calculations support fractions, scientific notation, tolerances and declared value–unit pairs. See [task types](task-types.md).
 

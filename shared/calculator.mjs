@@ -258,6 +258,9 @@ function validIdenticalFormula(source, assigned) {
   return false
 }
 
+// d is otherwise an ordinary variable and would cancel: dy/dx is not y/x.
+const derivative = /\\[dt]?frac\s*\{\s*d\s*(?:\^\s*\{?\s*\d+\s*\}?)?\s*[a-zA-Z]?\s*\}\s*\{\s*d\s*[a-zA-Z]|\}\s*\{\s*d\s*[a-zA-Z]\s*(?:\^\s*\{?\s*\d+\s*\}?)?\s*\}/
+
 export function compareFormulas(actual, expected) {
   let assigned
   if (actual.length > 500 || expected.length > 500) return 'unknown'
@@ -267,6 +270,11 @@ export function compareFormulas(actual, expected) {
     if ((actual.includes('=') && !a) || (expected.includes('=') && !b) || (a && b && a[1] !== b[1])) return 'unknown'
     assigned = (a ?? b)[1]
     actual = a ? a[2] : actual; expected = b ? b[2] : expected
+  }
+  // Derivatives are only recognised as written; anything else is left to the learner.
+  if (derivative.test(actual) || derivative.test(expected)) {
+    return normalizeFormula(actual) === normalizeFormula(expected)
+      && validIdenticalFormula(actual, assigned) && validIdenticalFormula(expected, assigned) ? 'equivalent' : 'unknown'
   }
   const variables = new Set(), bindings = Object.create(null)
   function sample(tokens) {

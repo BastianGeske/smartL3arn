@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
           require('node:fs').writeFileSync('/tmp/smartl3arn-mobile-ai-error.png', (await win.webContents.capturePage()).toPNG())
           await js(`document.querySelector('.smart-answer-actions .btn-primary').click()`)
           await pause(150)
-          const success = await js(`document.querySelector('.smart-feedback-score strong')?.textContent`)
+          const success = await js(`document.querySelector('.smart-result-verdict')?.textContent`)
           if (!success?.includes('KI')) throw new Error(`AI retry not rendered: ${success}`)
           console.log('AI failure preserves answer; successful retry displays AI evaluation.')
         }
