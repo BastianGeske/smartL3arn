@@ -77,6 +77,7 @@ export const en = {
   "path.correctGap": "Practise this learning gap",
   "path.code.required": "This objective requires your own code evidence. Local tasks check the foundations. Without AI, your code stays saved and the evidence remains pending.",
   "path.code.description": "AI assesses the source. Code is not executed. Language:",
+  "path.code.keyboardTitle": "Keyboard in the code field",
   "path.code.keyboard": "Tab indents, Shift+Tab outdents. Press Escape, then Tab to leave the code field.",
   "path.code.validationConsent": "First check this grading variant with three additional AI requests. The task and three authored sample answers will be sent. Normal API costs apply.",
   "path.code.validate": "Check grading variant with AI",

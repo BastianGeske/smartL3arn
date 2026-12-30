@@ -7,7 +7,7 @@ import AppIcon from './AppIcon.vue'
 import MathContent from './MathContent.vue'
 import PathAnswerContent from './PathAnswerContent.vue'
 
-const props = withDefaults(defineProps<{ activity: Activity; result: PathAnswerResult; detailed?: boolean; showSolution?: boolean }>(),
+const props = withDefaults(defineProps<{ activity: Activity; result: PathAnswerResult; detailed?: boolean; showSolution?: boolean; compact?: boolean }>(),
   { detailed: true, showSolution: true })
 const emit = defineEmits<{ solution: [] }>()
 const { t } = useI18n()
@@ -23,6 +23,8 @@ const answer = computed(() => props.result.code
 const parts = computed(() => props.detailed && props.result.response && props.result.verdict !== 'revealed'
   ? evaluateResponse(props.activity, props.result.response)?.parts?.filter(part =>
     props.showSolution || !['single_choice', 'multiple_choice'].includes(props.activity.task.kind) || part.actual === '✓') : undefined)
+// The correct answer is still on screen in its input, so compact feedback does not repeat it.
+const repeated = computed(() => props.compact && props.result.verdict === 'correct' && !written.value && !props.result.code && !parts.value?.length)
 const inlineAnswers = computed(() => !!parts.value?.length && ['cloze', 'matching', 'ordering'].includes(props.activity.task.kind))
 function partLabel(label: string) {
   if (props.activity.task.kind === 'ordering') return t('path.feedback.position', { number: label })
@@ -40,7 +42,7 @@ function partLabel(label: string) {
     </div>
     <p v-if="result.assisted" class="path-feedback-assistance">{{ t('path.result.assisted') }}</p>
     <template v-if="detailed">
-      <div v-if="answer.trim() || parts?.length" class="path-feedback-answer">
+      <div v-if="!repeated && (answer.trim() || parts?.length)" class="path-feedback-answer">
         <strong>{{ t('smart.yourAnswer') }}</strong>
         <PathAnswerContent v-if="!inlineAnswers" :text="answer" :format="result.code ? 'code' : written?.input" />
         <ul v-if="parts?.length" class="path-feedback-list path-feedback-parts">

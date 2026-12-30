@@ -3619,6 +3619,11 @@ pre.path-code-answer, label.path-code-answer { white-space: pre-wrap; overflow-w
 .path-format [aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
 .path-notice { color: var(--text-muted); }
 .path-self-rating { display: grid; gap: .65rem; }
+.path-code-note { margin: 0; color: var(--text-muted); font-size: .8rem; }
+@media (max-width: 600px) {
+  .path-answer-feedback { padding: .75rem; gap: .5rem; }
+  .path-answer-feedback .path-feedback-list { gap: .35rem; }
+}
 .path-key-points { display: grid; gap: .4rem; border: 0; padding: 0; margin: 0; }
 .path-chapter-test .path-example > h3 { margin-top: .75rem; }
 .path-lesson-part { display: block; }

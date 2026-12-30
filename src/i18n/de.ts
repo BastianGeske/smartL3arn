@@ -80,6 +80,7 @@ export const de = {
   "path.correctGap": "Verständnislücke gezielt üben",
   "path.code.required": "Für dieses Lernziel ist ein eigener Code-Nachweis nötig. Lokale Aufgaben prüfen die Grundlagen. Ohne verfügbare KI bleibt dein Code gespeichert und der Nachweis offen.",
   "path.code.description": "KI beurteilt den Quelltext. Der Code wird nicht ausgeführt. Sprache:",
+  "path.code.keyboardTitle": "Tastatur im Codefeld",
   "path.code.keyboard": "Tab rückt ein, Shift+Tab rückt aus. Escape und danach Tab verlässt das Codefeld.",
   "path.code.validationConsent": "Bewertungsvariante zuerst mit drei zusätzlichen KI-Anfragen prüfen. Gesendet werden die Aufgabenangaben und drei hinterlegte Beispielantworten. Die üblichen API-Kosten fallen an.",
   "path.code.validate": "Bewertungsvariante mit KI prüfen",

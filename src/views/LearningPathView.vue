@@ -684,8 +684,8 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, () => p.value?.less
                         <p v-if="codePasteRejected" role="alert" class="form-error">{{ t('path.codePasteTooLong', { limit: AI_TEXT_LIMIT }) }}</p>
                       </template>
                       <template v-if="writtenInput === 'code'">
-                        <p>{{ t('path.code.description') }} {{ pos.activity.written.language || t('path.code.unspecified') }}</p>
-                        <p>{{ t('path.code.keyboard') }}</p>
+                        <p class="path-code-note">{{ t('path.code.description') }} {{ pos.activity.written.language || t('path.code.unspecified') }}</p>
+                        <details class="path-code-note"><summary>{{ t('path.code.keyboardTitle') }}</summary><p>{{ t('path.code.keyboard') }}</p></details>
                         <p v-if="!validCode && !codePracticeOnly">{{ t('path.code.validationConsent') }}</p>
                         <button v-if="!validCode && !codePracticeOnly" class="btn btn-secondary" :disabled="saving || waiting || validationBusy" @click="validateCode">{{ t(validationBusy ? 'path.waiting' : 'path.code.validate') }}</button>
                         <p v-else-if="validCode" role="status">{{ t('path.code.validated') }}</p>
@@ -704,6 +704,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, () => p.value?.less
                   </div>
                   <PathFeedback @solution="contactResult(pos.goal.id)" v-if="activeAnswer" ref="answerFeedback" :activity="pos.activity" :result="activeAnswer"
                     :detailed="!round || activeAnswer.verdict === 'revealed'"
+                    compact
                     :show-solution="p.phase !== 'practice' || p.outcome === 'next'" />
                   <div v-else-if="p.feedback" ref="resultBox" class="path-feedback" role="status" tabindex="-1"><MathContent :text="p.feedback" format-bold /></div>
                   <p v-if="notice" class="path-notice" role="status">{{ notice }}</p>
