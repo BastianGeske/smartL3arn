@@ -102,6 +102,7 @@ it('deletes only the selected version and clears its draft recovery after the wr
   await library.updatePath(key, advance)
   await library.updatePath(key, row => gradeLocal(row, { kind: 'text', value: '15' }))
   await library.transferCards(key, ['wieder-anteil'], '')
+  await library.updatePath(key, row => ({ ...row.progress, completedChapters: ['grundwert'] }))
   await library.updatePath(key, advance)
   const row = library.data.learningPaths![0]!
   const backup = writeDraftBackup(key, row, { prose: 'Unsaved work', draft: row.progress.draft! })
@@ -149,6 +150,7 @@ it('round-trips out-of-order completion and topic and practice drafts in a perso
   const key = await library.installPath(example)
   await library.updatePath(key, advance)
   await library.updatePath(key, ({ progress }) => ({ ...progress, draft: { kind: 'text', value: '6' } }))
+  await library.updatePath(key, row => ({ ...row.progress, completedChapters: ['grundwert'] }))
   await library.updatePath(key, row => switchObjective(row, 'wechsel'))
   await library.updatePath(key, advance)
   await library.updatePath(key, row => gradeLocal(row, { kind: 'fields', values: { basis: '50', prozent: '20' } }))

@@ -15,6 +15,7 @@ import {
   type DraftBackup, type DraftPatch,
 } from '../services/storage/pathDraftBackup'
 import PathFeedback from './PathFeedback.vue'
+import PathGiven from './PathGiven.vue'
 import MathContent from './MathContent.vue'
 import TaskQuestion from './TaskQuestion.vue'
 import TaskResponse from './TaskResponse.vue'
@@ -160,6 +161,7 @@ async function reset() {
       <MathContent :text="objective.explanation" format-bold />
       <h3>{{ t('path.worked') }}</h3><MathContent :text="objective.example" format-bold />
     </details>
+    <PathGiven v-if="activity.given" :given="activity.given" />
     <TaskQuestion v-if="activity.task.kind !== 'cloze'" :card="{ front: activity.question, task: activity.task }" interactive format-bold />
     <TaskResponse :key="inputVersion" :front="activity.question" :task="activity.task" :model-value="answer"
       :construct-order="constructOrder" :disabled="busy" format-bold @update:model-value="edit" @submit="check" />

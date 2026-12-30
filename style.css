@@ -3618,6 +3618,13 @@ pre.path-code-answer, label.path-code-answer { white-space: pre-wrap; overflow-w
 .path-format > span { color: var(--text-muted); font-size: .8rem; font-weight: 600; }
 .path-format [aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
 .path-notice { color: var(--text-muted); }
+.path-self-rating { display: grid; gap: .65rem; }
+.path-key-points { display: grid; gap: .4rem; border: 0; padding: 0; margin: 0; }
+.path-chapter-test .path-example > h3 { margin-top: .75rem; }
+.path-lesson-part { display: block; }
+.path-given ol, .path-steps-example { display: grid; gap: .4rem; margin: 0; padding-inline-start: 1.25rem; }
+.path-confidence { display: flex; flex-wrap: wrap; gap: .4rem .9rem; border: 0; padding: 0; margin: 0; }
+.path-self-rating fieldset { display: grid; gap: .4rem; border: 0; padding: 0; margin: 0; }
 .path-response-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .path-help { gap: .25rem; }
 .path-workspace [tabindex="-1"] { scroll-margin-top: 1rem; }

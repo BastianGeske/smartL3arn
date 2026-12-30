@@ -48,6 +48,7 @@ it('rejects a malformed backup without changing the committed answer', () => {
 it('recovers an interrupted review edit independently of the current lesson and rejects it after grading', () => {
   const { row, key } = openCheck()
   row.progress = gradeLocal(row, { kind: 'text', value: '15' })
+  row.progress.completedChapters = ['grundwert']
   row.progress = advance(row)
   row.progress = startReview(row, row.progress.reviews![0]!.dueDate)
   const reviewKey = reviewBackupKey(key)

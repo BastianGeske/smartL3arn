@@ -55,3 +55,16 @@ design-evidence/
 # Generated offline compiler/JVM assets and private native configuration
 build/coding-runtime/
 android/app/src/main/assets/openrouter-private-build.json
+
+# Local reports, audit screenshots and prompt run outputs
+design-audit/
+docs/prompt-quality/runs/
+docs/design-audit-*.md
+docs/design-fixes-*.md
+docs/design-review-*.md
+docs/lernpfad-plan-*.md
+docs/lernstrategien-abgleich-*.md
+docs/platform-completeness-*.md
+docs/review-*.md
+docs/task-quality-*.md
+docs/task-types-review-*.md

@@ -11,6 +11,7 @@ import { useCalendarStore } from '../stores/calendar'
 import { dueObjectives } from '../domain/pathReview'
 import { pathQuality } from '../domain/pathQuality'
 import { position } from '../domain/learningPath'
+import { pendingChapterTest } from '../domain/pathChapters'
 import prompt from '../../docs/learning-path-prompt.md?raw'
 
 const library = useLibraryStore(), router = useRouter(), { t } = useI18n()
@@ -19,7 +20,8 @@ const paths = computed(() => library.data.learningPaths || [])
 const entries = computed(() => paths.value.map(row => {
   const due = dueObjectives(row, calendar.today).length
   const reviewing = Boolean(row.progress.reviewSession)
-  return { row, key: pathKey(row.content), due, reviewing, total: position(row).total }
+  const total = position(row).total
+  return { row, key: pathKey(row.content), due, reviewing, total, open: row.progress.passed.length < total || !!pendingChapterTest(row) }
 }).sort((a, b) => Number(b.reviewing) - Number(a.reviewing) || Number(b.due > 0) - Number(a.due > 0)))
 const input = ref<HTMLInputElement>(), promptBox = ref<HTMLTextAreaElement>()
 const busy = ref(false), message = ref(''), showPrompt = ref(false)
@@ -81,7 +83,7 @@ async function copyPrompt() {
       </div>
       <p v-if="message" role="status">{{ message }}</p>
       <section class="path-list" :aria-label="t('path.paths')">
-        <article v-for="{row, key, due, reviewing, total} in entries" :key="key" class="path-panel">
+        <article v-for="{row, key, due, reviewing, total, open} in entries" :key="key" class="path-panel">
           <div class="path-panel-info">
             <h2>{{ row.content.title }}</h2>
             <p>{{ t('path.count', { done: row.progress.passed.length, total }) }} · {{ t('path.version', { version: row.content.version }) }}</p>
@@ -93,10 +95,10 @@ async function copyPrompt() {
             <ul><li v-for="issue in pathQuality(row.content)" :key="issue.objectiveId + issue.key">{{ issue.goal }}: {{ t(issue.key) }}</li></ul></details>
           <div class="path-panel-actions">
             <button class="btn btn-primary" type="button" @click="openPath(key, reviewing || due > 0)">
-              {{ reviewing ? t('path.resumeReview') : due ? t('path.reviewDue', { count: Math.min(due, 3) }) : row.progress.passed.length < total ? t('path.resume') : t('path.openCompleted') }}
+              {{ reviewing ? t('path.resumeReview') : due ? t('path.reviewDue', { count: Math.min(due, 3) }) : open ? t('path.resume') : t('path.openCompleted') }}
             </button>
             <button v-if="reviewing || due" class="btn btn-quiet" type="button" @click="openPath(key)">
-              {{ row.progress.passed.length < total ? t('path.resume') : t('path.openCompleted') }}
+              {{ open ? t('path.resume') : t('path.openCompleted') }}
             </button>
             <button class="btn btn-quiet path-remove" type="button" :disabled="busy || library.transactionBusy"
               :aria-label="t('path.deleteLabel', { title: row.content.title, version: row.content.version })"

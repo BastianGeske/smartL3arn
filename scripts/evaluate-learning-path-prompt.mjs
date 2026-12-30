@@ -7,6 +7,7 @@ const prompt = await readFile(new URL('../docs/learning-path-prompt.md', import.
 const sample = normalizePath(JSON.parse(await readFile(new URL('../docs/learning-path.example.json', import.meta.url), 'utf8')))
 function authoredPath(value) {
   const path = normalizePath(value)
+  if (path.schemaVersion !== 3) throw new Error('Current authoring prompt requires schemaVersion 3')
   for (const goal of path.chapters.flatMap(chapter => chapter.objectives)) {
     if (!goal.practiceExtras || !goal.selfCheckSize) {
       throw new Error('Current authoring prompt requires guided practice and self-check rounds: ' + goal.id)
@@ -14,7 +15,7 @@ function authoredPath(value) {
   }
   return path
 }
-const roundsSample = authoredPath(JSON.parse(await readFile(new URL('../docs/learning-path.rounds.example.json', import.meta.url), 'utf8')))
+const roundsSample = normalizePath(JSON.parse(await readFile(new URL('../docs/learning-path.rounds.example.json', import.meta.url), 'utf8')))
 normalizePaths([sample, roundsSample].map(content => ({ content, progress: freshProgress() })))
 const validationFile = process.argv.find(arg => arg.startsWith('--validate='))?.slice(11)
 if (validationFile) {

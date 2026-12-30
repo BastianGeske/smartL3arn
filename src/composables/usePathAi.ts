@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import type { Progress, SavedPath } from '../../shared/learning-paths.mjs'
+import { explanationTask, type Progress, type SavedPath } from '../../shared/learning-paths.mjs'
 import { codeFingerprint, codeValidated, validateCodeRubric } from '../domain/pathCode'
 import { gradeWritten, position } from '../domain/learningPath'
 import { AI_TEXT_LIMIT } from '../domain/tasks'
@@ -75,7 +75,7 @@ export function usePathAi({ row, key, token, questionKey, prose, saving, explana
       if (request !== serial || library.transactionBusy || token.value !== expected) return
       if (library.persistenceIssue) { notice.value = library.saveError || t('path.saveFailed'); return }
       await switchMode('local')
-      if (key.value === path && !library.persistenceIssue) notice.value = t('path.aiFallback')
+      if (key.value === path && !library.persistenceIssue) notice.value = t(pos.value?.activity && explanationTask(pos.value.activity.task) ? 'path.aiFallbackSelf' : 'path.aiFallback')
     } finally { if (request === serial) waiting.value = false }
   }
   async function validateCode() {

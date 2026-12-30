@@ -13,6 +13,7 @@ function learned(): SavedPath {
   row.progress = gradeLocal(row, { kind: 'text', value: '6' })
   row.progress = advance(row)
   row.progress = gradeLocal(row, { kind: 'text', value: '15' })
+  row.progress.completedChapters = ['grundwert']
   return row
 }
 
@@ -29,7 +30,8 @@ it('schedules tomorrow, grades one independent delayed answer and keeps the less
   row.progress = nextReview(row)
   expect(row.progress.reviewSession).toBeUndefined()
   expect(row.progress).toMatchObject({ phase: lesson.phase, variant: lesson.variant, draft: lesson.draft, prose: lesson.prose })
-  expect(row.progress.reviews![0]!.retention).toBe('confirmed')
+  expect(row.progress.reviews![0]).toMatchObject({ successes: 1 })
+  expect(row.progress.reviews![0]!.retention).toBeUndefined()
   expect(normalizePaths([row])).toEqual([row])
 })
 

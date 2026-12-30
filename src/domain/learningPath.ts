@@ -1,12 +1,13 @@
 import { recordAttempt, recordContact } from './pathEvidence'
 import { codeValidated } from './pathCode'
+import { lockedChapters, lockedObjective } from './pathChapters'
 import { criterionResults } from '../../shared/rubric.mjs'
 import { todayStr, addDaysToIsoDate } from './dates'
 import { t } from '../i18n'
-import { currentObjective, freshStep, practiceCases, selfCheckRequired, selfCheckScore, stepActivity,
+import { currentObjective, explanationTask, freshStep, practiceCases, selfCheckRequired, selfCheckScore, stepActivity,
   type Activity, type Objective, type ObjectiveStep, type PathAnswerResult, type Progress, type SavedPath, type SelfCheckRound,
 } from '../../shared/learning-paths.mjs'
-import { localPathResult } from './pathFeedback'
+import { localPathResult, selfRated } from './pathFeedback'
 import { initialResponse } from './tasks'
 import type { StudyResponse } from './types'
 
@@ -32,14 +33,23 @@ function moveToStep(progress: Progress, step: ObjectiveStep): Progress {
   delete next.selfCheck
   delete next.practiceAnswers
   delete next.lastPass
+  delete next.recall
+  delete next.lessonWork
+  delete next.missed
+  delete next.redoing
+  delete next.skipped
+  delete next.selfRating
   return { ...next, ...step, attempt: progress.attempt + 1 }
 }
 
 function snapshotStep(p: Progress): ObjectiveStep {
-  const { phase, variant, help, outcome, mode, prose, feedback, draft, orderingInput, seenChecks, result, selfCheck, practiceAnswers } = p
+  const { phase, variant, help, outcome, mode, prose, feedback, draft, orderingInput, seenChecks, result, selfCheck, practiceAnswers, recall, selfRating,
+    lessonWork, missed, redoing, skipped } = p
   return { phase, variant, help, outcome, mode, prose, feedback,
     ...(draft && { draft }), ...(orderingInput && { orderingInput }), ...(seenChecks && { seenChecks }),
-    ...(result && { result }), ...(selfCheck && { selfCheck }), ...(practiceAnswers && { practiceAnswers }) }
+    ...(result && { result }), ...(selfCheck && { selfCheck }), ...(practiceAnswers && { practiceAnswers }),
+    ...(recall !== undefined && { recall }), ...(selfRating !== undefined && { selfRating }),
+    ...(lessonWork && { lessonWork }), ...(missed && { missed }), ...(redoing && { redoing }), ...(skipped && { skipped }) }
 }
 
 function resumeObjective(progress: Progress, objectiveId?: string, paused = progress.pausedObjectives ?? []): Progress {
@@ -54,7 +64,7 @@ function resumeObjective(progress: Progress, objectiveId?: string, paused = prog
 export function switchObjective(row: SavedPath, objectiveId: string): Progress {
   const p = row.progress
   const current = position(row).goal
-  if (current?.id === objectiveId || p.passed.includes(objectiveId)
+  if (current?.id === objectiveId || p.passed.includes(objectiveId) || lockedObjective(row, objectiveId)
     || !row.content.chapters.some(chapter => chapter.objectives.some(goal => goal.id === objectiveId))) return p
   const paused = [...(p.pausedObjectives ?? [])]
   if (current) paused.push({ objectiveId: current.id, step: snapshotStep(p) })
@@ -65,8 +75,12 @@ function begin(progress: Progress, phase: Progress['phase'], activity?: Activity
   const construct = phase === 'check' && activity?.task.kind === 'ordering'
   const trackCheck = phase === 'check' && activity && (progress.phase === 'practice' || progress.seenChecks)
   const seenChecks = trackCheck ? [...(progress.seenChecks ?? []).filter(id => id !== activity.id), activity.id] : progress.seenChecks
-  return moveToStep(progress, { ...freshStep(), phase, variant, ...(seenChecks && { seenChecks }),
+  return moveToStep(progress, { ...freshStep(), phase, variant, ...(activity && explanationTask(activity.task) && { mode: 'written' as const }), ...(seenChecks && { seenChecks }),
     ...(progress.practiceAnswers && { practiceAnswers: progress.practiceAnswers }),
+    ...(progress.lessonWork && { lessonWork: progress.lessonWork }),
+    ...(phase === 'practice' && progress.missed?.length && { missed: progress.missed }),
+    ...(phase === 'practice' && progress.redoing && { redoing: true as const }),
+    ...(progress.skipped && phase === 'check' && { skipped: true as const }),
     ...(construct ? { orderingInput: 'construct', draft: { kind: 'order', ids: [] } }
       : activity ? { draft: initialResponse(activity.task) } : {}) })
 }
@@ -92,6 +106,13 @@ function startRound(p: Progress, goal: Objective) {
   return openRoundItem(p, goal, { queue, repeated: queue.filter(id => seen.includes(id)), answers: [] })
 }
 
+/** "I know this already": the self-check itself is the proof. Offered once, before any check case was seen. */
+export function skipToCheck(row: SavedPath): Progress {
+  const { goal } = position(row), p = row.progress
+  if (!goal?.selfCheckSize || p.phase !== 'lesson' || p.seenChecks?.length || lockedObjective(row, goal.id)) return p
+  return startRound({ ...p, seenChecks: [], skipped: true }, goal)
+}
+
 export function relearnObjective(row: SavedPath): Progress {
   const p = row.progress, round = p.selfCheck
   if (!position(row).goal || p.phase !== 'check' || p.outcome !== 'retry' || !round
@@ -101,15 +122,30 @@ export function relearnObjective(row: SavedPath): Progress {
 
 export function advance(row: SavedPath): Progress {
   const { goal } = position(row), p = row.progress
-  if (!goal) return p
+  if (!goal || lockedObjective(row, goal.id)) return p
   if (p.phase === 'lesson') return begin(recordContact(p, goal.id, 'lesson'), 'practice', goal.practice)
   if (p.phase === 'practice' && p.outcome === 'next') {
-    const completed = goal.practiceExtras && p.result ? { ...p, practiceAnswers: [...(p.practiceAnswers ?? []), p.result] } : p
-    const nextPractice = practiceCases(goal)[p.variant + 1]
-    if (nextPractice) return begin(completed, 'practice', nextPractice, p.variant + 1)
+    const cases = practiceCases(goal)
+    const completed = !p.redoing && goal.practiceExtras && p.result
+      ? { ...p, practiceAnswers: [...(p.practiceAnswers ?? []), p.result] } : p
+    if (!p.redoing && cases[p.variant + 1]) return begin(completed, 'practice', cases[p.variant + 1], p.variant + 1)
+    // Every case has to be solved without the solution before the self-check opens.
+    let [again, ...rest] = completed.missed ?? []
+    if (again === cases[p.variant]!.id && cases.length > 1) {
+      // Put another exercise in between, so the answer is not copied from short-term memory.
+      const between = rest[0] ?? cases.find(activity => activity.id !== again)!.id
+      ;[again, rest] = [between, [again, ...rest.slice(1)]]
+    }
+    if (again) {
+      const variant = cases.findIndex(activity => activity.id === again)
+      const codingDrafts = completed.codingDrafts?.filter(d => d.activityId !== again || d.scope !== 'practice')
+      return begin({ ...completed, missed: rest, redoing: true, ...(codingDrafts && { codingDrafts }) }, 'practice', cases[variant], variant)
+    }
     return goal.selfCheckSize ? startRound(completed, goal) : begin(completed, 'check', goal.checks[0])
   }
   if (p.phase === 'check' && p.outcome === 'retry') {
+    // After a failed shortcut the way leads through the lesson.
+    if (p.skipped && p.selfCheck && p.selfCheck.answers.length === p.selfCheck.queue.length) return p
     if (p.selfCheck) return p.selfCheck.answers.length < p.selfCheck.queue.length
       ? openRoundItem(p, goal, p.selfCheck) : startRound(p, goal)
     const variant = (p.variant + 1) % goal.checks.length
@@ -121,9 +157,16 @@ export function advance(row: SavedPath): Progress {
 export function assist(row: SavedPath, help: Exclude<Progress['help'], 'none'>): Progress {
   const { activity, goal } = position(row)
   let p = row.progress
-  if (!activity || p.outcome !== 'open') return p
+  if (!activity || p.outcome !== 'open' || lockedObjective(row, goal!.id)) return p
   if (help === 'solution' && p.phase === 'practice' && goal?.practiceExtras && !p.result) return p
+  if (help === 'solution' && p.phase === 'practice') {
+    p = { ...p, missed: [...(p.missed ?? []).filter(id => id !== activity.id), activity.id] }
+  }
   p = recordContact(p, goal!.id, help === 'lesson' ? 'lesson' : help === 'solution' ? 'solution' : 'practice')
+  if (help === 'solution') {
+    const { selfRating: _discarded, ...rest } = p
+    p = rest
+  }
   if (help === 'solution' && (p.selfCheck || p.result)) {
     const revealed: PathAnswerResult = { activityId: activity.id, verdict: 'revealed', assisted: true,
       ...(p.mode === 'written' ? { prose: p.prose } : { response: p.result?.response ?? (p.phase === 'check' ? p.draft : undefined) }) }
@@ -141,13 +184,18 @@ function passObjective(row: SavedPath, evidence: Omit<NonNullable<Progress['last
   const goals = row.content.chapters.flatMap(chapter => chapter.objectives)
   const passed = goals.filter(g => g.id === objectiveId || p.passed.includes(g.id)).map(g => g.id)
   const index = goals.findIndex(g => g.id === objectiveId)
-  const nextGoal = [...goals.slice(index + 1), ...goals.slice(0, index)].find(g => !passed.includes(g.id))
+  const open = [...goals.slice(index + 1), ...goals.slice(0, index)].filter(g => !passed.includes(g.id))
+  const chapter = position(row).chapter!
+  const locked = lockedChapters({ content: row.content, progress: { ...p, passed } })
+  const reachable = open.filter(g => !row.content.chapters.some(c => locked.has(c.id) && c.objectives.some(o => o.id === g.id)))
+  const nextGoal = reachable.find(g => chapter.objectives.some(o => o.id === g.id)) ?? reachable[0] ?? open[0]
   const next = resumeObjective({ ...p, passed }, nextGoal?.id)
   const today = todayStr()
   next.reviews = [...(p.reviews ?? []), { objectiveId, learnedOn: today,
     dueDate: addDaysToIsoDate(today, 1), exposureKnown: !!p.seenChecks,
     seen: [...new Set([...(p.seenChecks ?? []), activity!.id])] }]
-  if (selfCheck) next.completedChecks = [...(p.completedChecks ?? []), { objectiveId, round: selfCheck }]
+  const confidence = p.lessonWork?.confidence
+  if (selfCheck) next.completedChecks = [...(p.completedChecks ?? []), { objectiveId, round: selfCheck, ...(confidence && { confidence }) }]
   return { ...next, lastPass: { objectiveId, ...evidence } }
 }
 function graded(row: SavedPath, result: PathAnswerResult, feedback: string): Progress {
@@ -172,7 +220,8 @@ function graded(row: SavedPath, result: PathAnswerResult, feedback: string): Pro
 
 export function gradeLocal(row: SavedPath, answer: StudyResponse): Progress {
   const { activity } = position(row), p = row.progress
-  if (!activity || p.mode !== 'local' || p.outcome !== 'open' || !completeOrderingCheck(row, answer)) return p
+  if (!activity || p.mode !== 'local' || p.outcome !== 'open' || !completeOrderingCheck(row, answer)
+    || lockedObjective(row, position(row).goal!.id)) return p
   if (activity.coding) {
     const result = localPathResult(activity, answer, p.help !== 'none')
     return { ...recordAttempt(p, position(row).goal!, activity, result, p.phase === 'practice' ? 'practice' : 'check'),
@@ -184,7 +233,7 @@ export function gradeLocal(row: SavedPath, answer: StudyResponse): Progress {
 
 export function gradeCoding(row: SavedPath, expected: string, result: PathAnswerResult): Progress {
   const { activity } = position(row)
-  if (!activity?.coding || !result.code || result.activityId !== activity.id || row.progress.outcome !== 'open' || attemptKey(row) !== expected) return row.progress
+  if (!activity?.coding || !result.code || result.activityId !== activity.id || lockedObjective(row, position(row).goal!.id) || row.progress.outcome !== 'open' || attemptKey(row) !== expected) return row.progress
   return graded(row, { ...result, assisted: result.assisted || row.progress.help !== 'none' }, '')
 }
 export function retryCoding(row: SavedPath): Progress {
@@ -252,13 +301,16 @@ function canonicalFormula(source: string): string {
 
 export function gradeWritten(row: SavedPath, expectedAttempt: string, submitted: string, results: unknown, model = ''): Progress {
   const p = row.progress, written = position(row).activity?.written
-  if (!written || p.mode !== 'written' || p.outcome !== 'open' || p.prose !== submitted || attemptKey(row) !== expectedAttempt) return p
+  if (!written || p.mode !== 'written' || p.outcome !== 'open' || p.prose !== submitted || attemptKey(row) !== expectedAttempt
+    || p.selfRating !== undefined || lockedObjective(row, position(row).goal!.id)) return p
   const checked = criterionResults(results, written.criteria)
   if (!checked) return p
   const feedback = checked.map((result, index) =>
     t(result.status === 'satisfied' ? 'path.satisfied' : result.status === 'missing' ? 'path.notYet' : 'path.ambiguous')
     + ' · ' + written.criteria[index]!.description + ' — ' + result.reason).join('\n')
-  if (checked.some(r => r.status === 'unclear')) return { ...p, feedback: t('path.unclear'), mode: 'local', attempt: p.attempt + 1 }
+  // An explanation-only task has no local variant to fall back to.
+  const fallback = explanationTask(position(row).activity!.task) ? 'written' as const : 'local' as const
+  if (checked.some(r => r.status === 'unclear')) return { ...p, feedback: t('path.unclear'), mode: fallback, attempt: p.attempt + 1 }
   const correct = checked.every(r => r.status === 'satisfied')
   const activityId = position(row).activity!.id
   const canonical = (text: string) => {
@@ -268,6 +320,9 @@ export function gradeWritten(row: SavedPath, expectedAttempt: string, submitted:
   }
   const comparison = canonical(submitted)
   const knownWrong = [written.partial, written.misconception].some(s => canonical(s) === comparison)
+  if (explanationTask(position(row).activity!.task) && correct && knownWrong) {
+    return graded(row, { activityId, prose: submitted, assisted: true, verdict: 'incorrect', criteria: checked }, t('path.unreliable'))
+  }
   if (written.input === 'code' && correct && knownWrong) {
     const updated = { ...p, practiceOnly: [...new Set([...p.practiceOnly, activityId])] }
     return graded({ ...row, progress: updated }, { activityId, prose: submitted, assisted: true, verdict: 'incorrect', criteria: checked }, t('path.unreliable'))
@@ -278,7 +333,7 @@ export function gradeWritten(row: SavedPath, expectedAttempt: string, submitted:
       verdict: correct ? 'correct' : checked.some(r => r.status === 'satisfied') ? 'partial' : 'incorrect' }, feedback)
   }
   if (written.practiceOnly || p.practiceOnly.includes(activityId) || (correct && knownWrong)) {
-    if (p.selfCheck) return { ...p, mode: 'local', attempt: p.attempt + 1, feedback: t('path.unreliable'),
+    if (p.selfCheck) return { ...p, mode: fallback, attempt: p.attempt + 1, feedback: t('path.unreliable'),
       practiceOnly: [...new Set([...p.practiceOnly, activityId])] }
     return { ...p, outcome: 'retry', feedback: t('path.unreliable'),
       practiceOnly: [...new Set([...p.practiceOnly, activityId])] }
@@ -288,4 +343,19 @@ export function gradeWritten(row: SavedPath, expectedAttempt: string, submitted:
   }
   return graded(row, { activityId, prose: submitted, criteria: checked, assisted: p.help !== 'none',
     verdict: correct ? 'correct' : checked.some(r => r.status === 'satisfied') ? 'partial' : 'incorrect' }, feedback)
+}
+
+/** Offline path for explanations: the answer is fixed first, then compared with the reference. */
+export function startSelfRating(row: SavedPath): Progress {
+  const p = row.progress, written = position(row).activity?.written
+  if (!written || written.input === 'code' || written.practiceOnly || p.practiceOnly.includes(position(row).activity!.id) || p.phase !== 'check' || p.mode !== 'written' || p.outcome !== 'open'
+    || p.selfRating !== undefined || !p.prose.trim() || lockedObjective(row, position(row).goal!.id)) return p
+  return { ...p, selfRating: p.prose, attempt: p.attempt + 1, feedback: '' }
+}
+
+export function rateSelf(row: SavedPath, met: string[]): Progress {
+  const p = row.progress, { activity } = position(row), written = activity?.written
+  if (!written || p.selfRating === undefined || p.outcome !== 'open') return p
+  const { selfRating, ...rest } = p
+  return graded({ ...row, progress: rest }, selfRated(activity!, selfRating, met, p.help !== 'none'), '')
 }

@@ -1,6 +1,6 @@
 # Lern- und Wiederholungsregeln
 
-Diese Regeln beschreiben das Produktverhalten. Der [Forschungsabgleich vom 10. November 2026](lernstrategien-abgleich-2026-11-10.md) dokumentiert die damaligen Begründungen und Befunde:
+Diese Regeln beschreiben das Produktverhalten:
 
 - Lokale freie Textantworten verwenden Selbstbewertung anhand der Musterlösung. Auch identischer Wortlaut ist kein automatisches fachliches Richtigkeitsurteil. Strukturierte Aufgaben und die optionale KI liefern weiterhin Inhaltsbewertungen.
 - Die Sicherheitsanzeige stellt die gewählte Sicherheit einem vorhandenen Prüfergebnis neutral gegenüber. Bei Selbstbewertung erscheint nur die gewählte Sicherheit; es gibt keine Einzelfall-Kalibrationsnote.
@@ -33,19 +33,21 @@ Die historischen Reproduktionen im Forschungsabgleich beschreiben den Zustand vo
 
 ## Erstlernen im Lernpfad
 
-Ein Lernziel beginnt mit einer Erklärung und einem ausgearbeiteten Beispiel. Die angeleitete Übung gibt konkrete Hilfe. Beim anschließenden Abruf bearbeitet der Lernende eine neue Anwendung. Wer dabei einen Hinweis braucht, kann ihn sofort nutzen und erhält eine andere Prüfvariante. Bereits erreichte Ziele bleiben erhalten.
+Ein Lernziel beginnt mit einer aktiven Lektion: Vorfrage mit eigener Vermutung, Erklärung und Beispiel schrittweise, dann Erklären des entscheidenden Schritts aus dem Gedächtnis mit Selbsteinschätzung. Eine Übung, die nur mit aufgedeckter Lösung beendet wurde, kommt vor der Selbstkontrolle erneut und muss ohne Lösung gelingen. Nach einer nicht bestandenen Selbstkontrollrunde bleibt der Kontakt mit Prüfaufgaben gespeichert; die nächste Runde bevorzugt ungesehene Fälle.
 
-Die Freigabe verlangt einen selbstständigen Nachweis für jedes Pflichtziel. Ein unmittelbarer Erfolg belegt die Anwendung in dieser Aufgabe. Für späteres Wiederholen lassen sich gezielt Karten in einen Stapel übernehmen. Die spätere Bewertung im Stapel steuert deren Fälligkeit.
+Als Nachweis zählt eine selbst erzeugte Antwort. Pfade mit `schemaVersion: 3` erlauben in Selbstkontrolle und Wiederholung keine Auswahl-, Wahr/Falsch- oder Zuordnungsaufgaben. Erklärungen (`long_text` mit `written`) werden anhand der Kriterien selbst bewertet oder von der KI geprüft; die Antwort ist fest, bevor die Musterantwort erscheint. Selbstbewertung kann zu milde ausfallen. Ältere Auswahlaufgaben verlangen zuerst eine freie Antwort, belegen aber weiterhin nur Wiedererkennen.
 
-Nach einer nicht bestandenen Selbstkontrollrunde können Lernende zur Erklärung und angeleiteten Übung zurückkehren. Der bisherige Kontakt mit Prüfaufgaben bleibt dabei gespeichert; die nächste Runde bevorzugt weiterhin ungesehene Fälle. Bereits erreichte Lernziele und geplante Wiederholungen bleiben erhalten. Wiederholte Fälle sind auch im Rundenrückblick gekennzeichnet.
+Vor der ersten Prüfaufgabe eines Lernziels mit Selbstkontrollrunde kann man die Lektion mit „Kann ich schon“ überspringen; die Runde ist dann der Nachweis, nach einem Fehlschlag folgt die Lektion. Der Kapitelabschluss nimmt bis zu zwei Lernziele aus früheren Kapiteln dazu; Fehler darin werden vorgemerkt und sperren nichts. Die Selbsteinschätzung wird bei Selbstkontrollrunden neben dem Ergebnis gezeigt, ohne Note.
 
-Diese Rückkehr zur Anleitung ist eine Produktentscheidung auf Grundlage des Wechselspiels von ausgearbeiteten Beispielen, eigenständigen Aufgaben und korrektiver Rückmeldung im [IES-Praxisleitfaden](https://ies.ed.gov/ncee/wwc/Docs/PracticeGuide/20072004.pdf). Sie ist kein eigener Wirksamkeitsnachweis der App. Selbst-Erklärungen im Autorenprompt bleiben gezielt und optional: Die [Metaanalyse zu Mathematikbeispielen](https://doi.org/10.1007/s10648-023-09745-1) rechtfertigt keine pauschale Zusatzfrage zu jedem Lösungsschritt.
+Sind alle Lernziele eines Kapitels bestanden, prüft der Kapitelabschluss jedes noch einmal gemischt und ohne Hilfe. Erst danach öffnet sich das nächste Kapitel. Er ändert weder FSRS-Werte noch den Behaltensstatus. Eine am selben Tag fällige Wiederholung eines dort geprüften Lernziels verschiebt sich auf den Folgetag, weil sie sonst als beeinflusst gälte. Code-Ziele, die nur per KI bestehbar sind oder deren Laufzeit auf dem Gerät nicht startet, sperren nicht. Fortschritt aus der Zeit vor der Sperre bleibt zugänglich.
+
+„Behalten“ verlangt selbstständige Erfolge an zwei getrennten späteren Tagen; bereits bestätigte Ziele bleiben bestätigt, ein Fehler setzt die Zählung zurück. Diese Regeln sind Produktentscheidungen und kein Wirksamkeitsnachweis der App.
 
 ## Nachweise, Lernkontakte und Codeprüfung
 
 Lernkontakte werden pro Lernziel mit lokalem Tag, Zeitstempel und Art gespeichert. Erklärung, aufgedeckte Lösungen und freiwilliges Üben zählen auch vor Beginn einer Wiederholung und für spätere Einträge einer gespeicherten Warteschlange. Ein beeinflusster Versuch verlängert das FSRS-Intervall nicht; die nächste reguläre Prüfung folgt frühestens am Folgetag. Das ist eine Produktregel, kein universelles Forschungsoptimum.
 
-Erstes Bestehen und später bestätigtes Behalten sind getrennt. Ein selbstständiger Abruf an einem späteren lokalen Tag bestätigt Behalten; ein Fehler oder Hilfe markiert „Erneut festigen“, ohne alte Abschlüsse zu löschen. Historisch unbekannte Kontakte erzeugen keinen rückwirkenden Nachweis. Versuchshistorie und abgeschlossene Fehlrunden bleiben im persönlichen Backup erhalten. Kompetenzgruppen steuern gezielte Korrektur, Kontrastgruppen die Mischung bei gleicher Fälligkeit. Ohne Metadaten bleibt die Fallrotation verfügbar.
+Erstes Bestehen und später bestätigtes Behalten sind getrennt. Selbstständige Abrufe an zwei getrennten späteren lokalen Tagen bestätigen Behalten; ein Fehler oder Hilfe markiert „Erneut festigen“ und setzt die Zählung zurück, ohne alte Abschlüsse zu löschen. Historisch unbekannte Kontakte erzeugen keinen rückwirkenden Nachweis. Versuchshistorie und abgeschlossene Fehlrunden bleiben im persönlichen Backup erhalten. Kompetenzgruppen steuern gezielte Korrektur, Kontrastgruppen die Mischung bei gleicher Fälligkeit. Ohne Metadaten bleibt die Fallrotation verfügbar.
 
 Bei falschen Übungsantworten werden weder nicht gewählte richtige Optionen noch Autorenfeedback mit möglichen Lösungen automatisch angezeigt. Markierungen beziehen sich auf die eigene Antwort. Vollständiges Feedback und Musterlösung erscheinen nach bewusster Freigabe oder einer richtigen Antwort. Das gilt auch für freiwilliges Zusatzüben.
 

@@ -140,8 +140,7 @@ isoliertes Profil, Beispieldaten und eine simulierte KI. Aufnahmen liegen unter
 
 `npm run test:design` prüft zusätzlich Hauptansichten auf Desktop-/Mobilbreiten
 und bis 400 % Zoom. Den aktuellen Galerie-Ablauf beschreibt die
-[Entwicklungsanleitung](development.md#ui-review-gallery). Das
-[Design Review von Oktober 2026](design-review-task-types-2026-10-14.md) ist eine historische Momentaufnahme.
+[Entwicklungsanleitung](development.md#ui-review-gallery).
 
 ## Qualitätshinweise und Einzelkarten
 
@@ -210,9 +209,8 @@ bleibt standardmäßig erhalten; Ersetzen ist eine ausdrückliche Auswahl und en
 nur die Originalkarte und ihre zugehörigen Kartenstatistiken. Die Änderungen werden
 zusammen gespeichert. Bei einem Speicherfehler bleiben Bibliothek und Entwürfe erhalten.
 
-Die [Erstellungsvorlage](flashcard-prompt.md), der
-[Promptvergleich](prompt-quality/README.md) und der
-[Umsetzungsbericht](task-quality-validation.md) erläutern die Regeln und ihre Prüfung.
+Die [Erstellungsvorlage](flashcard-prompt.md) und der
+[Promptvergleich](prompt-quality/README.md) erläutern die Regeln und ihre Prüfung.
 
 ## Zahlen, Toleranzen und generierte Aufgaben
 

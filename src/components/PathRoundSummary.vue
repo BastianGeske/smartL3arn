@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { selfCheckRequired, selfCheckScore, type Objective, type SelfCheckRound } from '../../shared/learning-paths.mjs'
+import { selfCheckRequired, selfCheckScore, type LessonWork, type Objective, type SelfCheckRound } from '../../shared/learning-paths.mjs'
 import { useI18n } from '../i18n'
 import AppIcon from './AppIcon.vue'
 import MathContent from './MathContent.vue'
 import PathFeedback from './PathFeedback.vue'
 
-const props = defineProps<{ goal: Objective; round: SelfCheckRound }>()
+const props = defineProps<{ goal: Objective; round: SelfCheckRound; confidence?: LessonWork['confidence'] }>()
 const emit = defineEmits<{ solution: [] }>()
 const { t } = useI18n()
 const score = computed(() => selfCheckScore(props.round))
@@ -27,6 +27,7 @@ defineExpose({ focus: () => heading.value?.focus() })
       <h2 ref="heading" tabindex="-1">{{ t(passed ? 'path.round.passed' : 'path.round.notPassed') }}</h2>
     </div>
     <p class="path-round-score">{{ t('path.round.score', { correct: score, total: size }) }}</p>
+    <p v-if="confidence" class="path-round-confidence">{{ t('path.confidence.compare', { level: t(`path.confidence.${confidence}`), correct: score, total: size }) }}</p>
     <p v-if="!passed">{{ t('path.round.required', { required, total: size }) }}</p>
     <ol class="path-round-results">
       <li v-for="({ result, activity }, index) in outcomes" :key="activity.id">

@@ -4,6 +4,7 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory, RouterView } from 'vue-router'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import example from '../../docs/learning-path.example.json'
+import activeExample from '../../docs/learning-path.v3.example.json'
 import roundsExample from '../../docs/learning-path.rounds.example.json'
 import { freshProgress, normalizePath, normalizePaths, pathKey, type WrittenCheck } from '../../shared/learning-paths.mjs'
 import { useLibraryStore } from '../stores/library'
@@ -60,6 +61,33 @@ async function chooseTopic(id: string) {
   await vi.waitFor(() => expect(wrapper.get('.path-topic-index').attributes('open')).toBeUndefined())
 }
 const saved = () => ctx.library.data.learningPaths![0]!.progress
+const has = (label: string) => wrapper.findAll('button').some(b => b.text() === label && !b.element.disabled)
+// Walks the active lesson: guess, read part by part, explain from memory, then start practising.
+async function finishLesson() {
+  await vi.waitFor(() => expect(has('Antwort und Erklärung anzeigen') || has('Weiter lesen') || has('Aus dem Gedächtnis erklären')
+    || has('Übung beginnen') || wrapper.find('.path-opening textarea').exists()).toBe(true))
+  const guess = wrapper.findAll('button').find(b => b.text() === 'Antwort und Erklärung anzeigen')
+  if (guess) {
+    await wrapper.get('.path-opening textarea').setValue('Meine Vermutung')
+    await click('Antwort und Erklärung anzeigen')
+  }
+  const complete = () => has('Übung beginnen') || wrapper.find('.path-confidence').exists()
+  while (!complete()) {
+    await vi.waitFor(() => expect(complete() || has('Weiter lesen') || has('Aus dem Gedächtnis erklären')).toBe(true))
+    if (has('Weiter lesen')) await click('Weiter lesen')
+    else if (has('Aus dem Gedächtnis erklären')) await click('Aus dem Gedächtnis erklären')
+  }
+  if (wrapper.find('.path-confidence').exists()) {
+    await wrapper.get('.path-opening textarea').setValue('Meine Erklärung')
+    await wrapper.get('.path-confidence input').setValue(true)
+    await click('Mit der Lektion vergleichen')
+  }
+  await vi.waitFor(() => expect(has('Übung beginnen')).toBe(true))
+}
+async function startPractice() {
+  await finishLesson()
+  await click('Übung beginnen')
+}
 async function reopenPath() {
   const previous = ctx, previousView = wrapper
   const url = previous.router.currentRoute.value.fullPath
@@ -89,6 +117,7 @@ async function prepareSecondCheck(input?: WrittenCheck['input'], overrides: Part
   await ctx.library.updatePath(key,r=>gradeLocal(r,{kind:'text',value:'6'}))
   await ctx.library.updatePath(key,advance)
   await ctx.library.updatePath(key,r=>gradeLocal(r,{kind:'text',value:'15'}))
+  await ctx.library.updatePath(key,r=>({ ...r.progress, completedChapters: ['grundwert'] }))
   await ctx.library.updatePath(key,advance)
   await ctx.library.updatePath(key,r=>gradeLocal(r,{kind:'fields',values:{basis:'50',prozent:'20'}}))
   await ctx.library.updatePath(key,advance)
@@ -113,7 +142,7 @@ it('gives actionable practice feedback and keeps self-check details until the sa
   mockAi(provider)
   const key = await ctx.library.installPath(roundsExample)
   await ctx.open('/learn/' + key)
-  await click('Übung beginnen')
+  await startPractice()
   await vi.waitFor(() => expect(wrapper.find('input[aria-label="basis"]').exists()).toBe(true))
   const base = wrapper.get<HTMLInputElement>('input[aria-label="basis"]')
   const share = wrapper.get<HTMLInputElement>('input[aria-label="prozent"]')
@@ -143,6 +172,13 @@ it('gives actionable practice feedback and keeps self-check details until the sa
     await click('Nächste Übung')
     await answerNumber(value)
   }
+  // The first task was only finished with its solution, so it comes back before the self-check.
+  await click('Nachholaufgabe lösen')
+  await vi.waitFor(() => expect(saved()).toMatchObject({ redoing: true, variant: 0 }))
+  const redo = roundsExample.chapters[0]!.objectives[0]!.practice.task as { gaps: { id: string; answer: string }[] }
+  await vi.waitFor(() => expect(wrapper.find('input[aria-label="basis"]:not([disabled])').exists()).toBe(true))
+  for (const gap of redo.gaps) await wrapper.get(`input[aria-label="${gap.id}"]`).setValue(gap.answer)
+  await click('Antwort prüfen')
   await vi.waitFor(() => expect(wrapper.get('.path-round-brief').text()).toContain('4 von 5'))
   await click('Selbstkontrolle starten')
   await click('In eigenen Worten mit KI beantworten')
@@ -174,6 +210,15 @@ it('gives actionable practice feedback and keeps self-check details until the sa
     expect(first.get('.path-feedback-answer').text()).toContain('Der Ausgangspreis betrug 72 Euro.')
     expect(first.get('.path-feedback-list').text()).toContain('Der Prozentsatz fehlt.')
     await click('Lernpfad abschließen')
+    await click('Kapitelabschluss starten')
+    await vi.waitFor(() => expect(wrapper.find('.path-chapter-test').exists()).toBe(true))
+    const test = saved().chapterTest!
+    const { task } = roundsExample.chapters[0]!.objectives[0]!.checks.find(a => a.id === test.activityId)!
+    const fields = 'gaps' in task ? task.gaps as { id: string; answer: string }[] : undefined
+    if (fields) for (const gap of fields) await wrapper.get(`.path-chapter-test input[aria-label="${gap.id}"]`).setValue(gap.answer)
+    else await wrapper.get('.path-chapter-test input').setValue((task as { answer: { value: string } }).answer.value)
+    await click('Antwort prüfen')
+    await click('Weiter')
     await vi.waitFor(() => expect(wrapper.get('.path-study h2').text()).toBe('Lernpfad abgeschlossen'))
     expect(saved().passed).toEqual(['aenderung'])
     await chooseTopic('aenderung')
@@ -205,13 +250,14 @@ it('revisits instruction after a failed self-check and retains seen cases after 
   expect(wrapper.get('.path-round-summary h2').text()).toBe('Selbstkontrolle noch nicht bestanden')
   await click('Erklärung und Übungen wiederholen')
   await vi.waitFor(() => expect(saved().phase).toBe('lesson'))
+  await finishLesson()
   expect(wrapper.get('.path-active-study .path-example').text()).toContain('50 Liter')
   expect(saved().seenChecks).toEqual(['k1', 'k2', 'k3'])
   expect(saved().passed).toEqual([])
   expect(saved().reviews).toBeUndefined()
   const closeOldView = await reopenPath()
   try {
-    await click('Übung beginnen')
+    await startPractice()
     await vi.waitFor(() => expect(saved().phase).toBe('practice'))
     expect(wrapper.get('.path-round-progress').text()).toContain('Aufgabe 1 von 3')
     expect(saved().seenChecks).toEqual(['k1', 'k2', 'k3'])
@@ -268,7 +314,7 @@ it('opens the timer setup and supports starting, pausing, resuming, and resettin
 it('keeps the countdown within the path, announces expiry once, and preserves the focused review answer', async () => {
   const key = await ctx.library.installPath(example)
   const otherKey = await ctx.library.installPath({ ...example, id: 'anderer-lernpfad' })
-  await ctx.library.updatePath(key, row => ({ ...row.progress, passed: ['anteil'] }))
+  await ctx.library.updatePath(key, row => ({ ...row.progress, passed: ['anteil'], completedChapters: ['grundwert'] }))
   await ctx.open('/learn/' + key)
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   const ui = useUiStore(ctx.pinia)
@@ -278,7 +324,7 @@ it('keeps the countdown within the path, announces expiry once, and preserves th
   const start = Date.now()
   await badge.trigger('click')
   await click('Timer starten')
-  await click('Übung beginnen')
+  await startPractice()
   await vi.waitFor(() => expect(saved().phase).toBe('practice'))
   await click('Ein fälliges Lernziel wiederholen')
   await vi.waitFor(() => expect(wrapper.find('.path-review').exists()).toBe(true))
@@ -344,19 +390,20 @@ it('renders bold markers in imported lesson and practice text', async () => {
 
   const key = await ctx.library.installPath(content)
   await ctx.open('/learn/' + key)
+  await finishLesson()
   const lesson = wrapper.get('.path-active-study')
-  const explanation = lesson.get('.math-content')
-  expect(explanation.findAll('strong').map(node => node.text())).toEqual([
+  const explanation = lesson.findAll('.path-lesson-part')
+  expect(explanation.flatMap(part => part.findAll('strong').map(node => node.text()))).toEqual([
     'Bereiche der Arduino IDE 2.x', 'Überprüfen (Häkchen):', 'Was technisch passiert', 'Überprüfen = Kompilieren:',
   ])
-  expect(explanation.element.textContent).toBe(goal.explanation.replaceAll('**', ''))
+  expect(explanation.map(part => part.element.textContent).join('\n\n')).toBe(goal.explanation.replaceAll('**', ''))
   const workedExample = lesson.get('.path-example')
   expect(workedExample.find('strong .katex').exists()).toBe(true)
   expect(workedExample.text()).toContain('**Ohne Endmarker')
   expect(workedExample.findAll('strong').at(-1)?.text()).toBe('<em>Text</em>')
   expect(workedExample.find('em').exists()).toBe(false)
 
-  await click('Übung beginnen')
+  await startPractice()
   await vi.waitFor(() => expect(wrapper.find('.task-question strong').element?.textContent).toBe('Aufgabe:'))
   await click('Hinweis anzeigen')
   await vi.waitFor(() => expect(wrapper.find('.path-example strong').element?.textContent).toBe('10 % und 5 %'))
@@ -366,7 +413,7 @@ it('renders bold markers in imported lesson and practice text', async () => {
 
 it('opens a completed explanation from the topic picker and closes the picker on Escape', async () => {
   const passed = example.chapters.flatMap(chapter => chapter.objectives.map(goal => goal.id))
-  const rows = normalizePaths([{ content: example, progress: { ...freshProgress(), passed } }])
+  const rows = normalizePaths([{ content: example, progress: { ...freshProgress(), passed, completedChapters: ['grundwert', 'bezugswechsel'] } }])
   await ctx.library.addDecks([], rows)
   await ctx.open('/learn/' + pathKey(rows[0]!.content))
 
@@ -468,6 +515,12 @@ it.each(stableResponseCases)('keeps $kind controls mounted through hint and less
   await ctx.library.updatePath(key, row => gradeLocal(row, { kind: 'text', value: '6' }))
   await ctx.library.updatePath(key, advance)
   await ctx.open('/learn/' + key)
+  if (task.kind !== 'ordering') {
+    expect(wrapper.findAll(selector)).toHaveLength(0)
+    await wrapper.get('.path-opening textarea').setValue('Meine freie Antwort')
+    await click('Optionen anzeigen')
+    await vi.waitFor(() => expect(saved().recall).toBe('Meine freie Antwort'))
+  }
   const elements = () => wrapper.findAll(selector).map(control => control.element)
   const original = elements()
   expect(original.length).toBeGreaterThan(1)
@@ -506,12 +559,12 @@ it('keeps a saved written draft when AI setup is pending or unavailable', async 
   const prose = 'Gespeicherte schriftliche Antwort'
   await ctx.library.updatePath(key, ({ progress }) => ({ ...progress, mode: 'written', prose }))
   await ctx.open('/learn/' + key)
-  expect(wrapper.find('textarea').exists()).toBe(false)
-  expect(wrapper.text()).toContain('KI-Einrichtung wird geprüft')
+  expect(wrapper.get('textarea').element.value).toBe(prose)
   resolveStatus({ ...configured, configured: false })
   await flushPromises()
-  expect(wrapper.find('textarea').exists()).toBe(false)
-  expect(wrapper.text()).toContain('Die KI-Prüfung ist nicht verfügbar')
+  expect(wrapper.get('textarea').element.value).toBe(prose)
+  expect(wrapper.findAll('button').some(button => button.text() === 'Antwort prüfen')).toBe(false)
+  expect(wrapper.findAll('button').some(button => button.text() === 'Selbst bewerten')).toBe(true)
   await click('Zur lokalen Aufgabe')
   await vi.waitFor(() => expect(saved()).toMatchObject({ mode: 'local', prose }))
   expect(wrapper.get('.path-local-response details').text()).toContain(prose)
@@ -555,7 +608,7 @@ it('shows missing source material and walks from catalogue through assistance to
   expect(wrapper.text()).toContain('Noch keine Lernpfade')
   Object.defineProperty(input.element, 'files', { configurable: true, value: [new File([JSON.stringify(example)], 'path.json')] })
   await input.trigger('change')
-  await click('Übung beginnen')
+  await startPractice()
   await vi.waitFor(()=>expect(wrapper.find('.task-number-input input').exists()).toBe(true))
   await wrapper.get('.task-number-input input').setValue('6')
   await click('Antwort prüfen')
@@ -572,7 +625,21 @@ it('shows missing source material and walks from catalogue through assistance to
   expect(document.activeElement?.tagName).toBe('H2')
   expect(wrapper.get('.path-pass').text()).toContain('Lernziel erreicht')
   await click('Weiter zum nächsten Lernziel')
-  await click('Antwort und Erklärung anzeigen')
+  await vi.waitFor(() => expect(wrapper.get('.path-study h2').text()).toContain('Kapitelabschluss'))
+  await click('Kapitelabschluss starten')
+  await vi.waitFor(() => expect(wrapper.find('.path-chapter-test input').exists()).toBe(true))
+  await wrapper.get('.path-chapter-test input').setValue('999')
+  await click('Antwort prüfen')
+  await click('Weiter')
+  expect(saved().chapterTest?.queue).toEqual(['anteil'])
+  await vi.waitFor(() => expect(wrapper.find('.path-chapter-test input:not([disabled])').exists()).toBe(true))
+  const check = example.chapters[0]!.objectives[0]!.checks.find(a => a.id === saved().chapterTest!.activityId)!
+  await wrapper.get('.path-chapter-test input').setValue((check.task as { answer: { value: string } }).answer.value)
+  await click('Antwort prüfen')
+  await click('Weiter')
+  await vi.waitFor(() => expect(saved().completedChapters).toEqual(['grundwert']))
+  expect(saved().chapterTest).toBeUndefined()
+  await finishLesson()
   expect(wrapper.get('.path-study').text()).toContain('80 € auf 60 €')
 })
 it('returns to the equivalent local task and keeps the written draft when a provider fails', async () => {
@@ -847,7 +914,7 @@ it.each(['leave', 'switch'] as const)('blocks a %s when the active write fails a
 
 it('restores an in-path review, grades offline, and returns to the saved lesson', async () => {
   const key = await ctx.library.installPath(example)
-  await ctx.library.updatePath(key, row => ({...row.progress, passed:['anteil']}))
+  await ctx.library.updatePath(key, row => ({...row.progress, passed:['anteil'], completedChapters:['grundwert']}))
   await ctx.library.updatePath(key, advance)
   await ctx.open('/learn/' + key)
   await click('Ein fälliges Lernziel wiederholen')
@@ -981,7 +1048,7 @@ it('prioritizes a due legacy path and opens its review directly from the catalog
   }
   await ctx.library.installPath(example)
   const key = await ctx.library.installPath(legacy)
-  await ctx.library.updatePath(key, row => ({ ...row.progress, passed: ['anteil'] }))
+  await ctx.library.updatePath(key, row => ({ ...row.progress, passed: ['anteil'], completedChapters: ['grundwert'] }))
   await ctx.library.updatePath(key, advance)
   const lessonDraft = { kind: 'fields', values: { basis: '50' } } as const
   await ctx.library.updatePath(key, row => ({ ...row.progress, draft: lessonDraft }))
@@ -1013,12 +1080,13 @@ it('prioritizes a due legacy path and opens its review directly from the catalog
 
 it('passes a future topic and returns to an earlier draft without losing its place', async () => {
   const key = await ctx.library.installPath(example)
+  await ctx.library.updatePath(key, row => ({ ...row.progress, completedChapters: ['grundwert'] }))
   await ctx.library.updatePath(key, advance)
   await ctx.open('/learn/' + key)
   await wrapper.get('.task-number-input input').setValue('6')
   await chooseTopic('wechsel')
   expect(saved().pausedObjectives?.[0]?.step.draft).toEqual({ kind: 'text', value: '6' })
-  await click('Übung beginnen')
+  await startPractice()
   await vi.waitFor(() => expect(saved().phase).toBe('practice'))
   await wrapper.get('input[aria-label="basis"]').setValue('50')
   await wrapper.get('input[aria-label="prozent"]').setValue('20')
@@ -1093,6 +1161,7 @@ it('ignores an AI result from an objective the learner leaves', async () => {
   const content = normalizePath(example)
   content.chapters[0]!.objectives[0]!.checks[0]!.written = content.chapters[1]!.objectives[0]!.checks[0]!.written
   const key = await ctx.library.installPath(content)
+  await ctx.library.updatePath(key, row => ({ ...row.progress, completedChapters: ['grundwert'] }))
   await ctx.library.updatePath(key, advance)
   await ctx.library.updatePath(key, row => gradeLocal(row, { kind: 'text', value: '6' }))
   await ctx.library.updatePath(key, advance)
@@ -1284,6 +1353,97 @@ it('offers rereading before a delayed review without automatically revealing a h
   await click('Hinweis anzeigen')
   await vi.waitFor(() => expect(saved().reviewSession?.hintRevealed).toBe(true))
   expect(wrapper.get('.path-review .path-opening').text()).toContain('Diese Wiederholung zählt als mit Hilfe bearbeitet.')
+})
+it('offers the open objective instead of a locked lesson', async () => {
+  const key = await ctx.library.installPath(example)
+  await ctx.library.updatePath(key, row => ({ ...row.progress, activeObjectiveId: 'wechsel' }))
+  await ctx.open('/learn/' + key)
+  expect(wrapper.get('.path-study').text()).toContain('noch gesperrt')
+  await click('Zum offenen Lernziel')
+  await vi.waitFor(() => expect(saved().activeObjectiveId).toBe('anteil'))
+})
+it('shows the self-rated result after a delayed explanation review', async () => {
+  const content = structuredClone(activeExample) as unknown as ReturnType<typeof normalizePath>
+  const goal = content.chapters[1]!.objectives[0]!
+  goal.checks = goal.checks.filter(a => a.task.kind === 'long_text')
+  goal.checks.push({ ...goal.checks[0]!, id: 'zweite', question: 'Zweite Erklärung' })
+  delete goal.reviewChecks
+  delete goal.practiceExtras
+  delete goal.selfCheckSize
+  const key = await ctx.library.installPath(content)
+  await ctx.library.updatePath(key, row => ({ ...row.progress, passed: ['wechsel'], completedChapters: ['grundwert', 'bezugswechsel'] }))
+  await ctx.open('/learn/' + key)
+  await click('Ein fälliges Lernziel wiederholen')
+  await vi.waitFor(() => expect(wrapper.find('#review-explanation').exists()).toBe(true))
+  await wrapper.get('#review-explanation').setValue('Meine Erklärung')
+  await click('Selbst bewerten')
+  await vi.waitFor(() => expect(wrapper.find('.path-self-rating').exists()).toBe(true))
+  for (const box of wrapper.findAll('.path-self-rating input')) await box.setValue(true)
+  await click('Bewertung speichern')
+  await vi.waitFor(() => expect(wrapper.get('.path-answer-feedback h3').text()).toBe('Richtig gelöst.'))
+})
+it('keeps a two-objective chapter test across a shown solution and a reload', async () => {
+  const content = normalizePath(example)
+  content.chapters[0]!.objectives.push(content.chapters[1]!.objectives[0]!)
+  content.chapters.pop()
+  const key = await ctx.library.installPath(content)
+  await ctx.library.updatePath(key, row => ({ ...row.progress, passed: ['anteil', 'wechsel'] }))
+  await ctx.open('/learn/' + key)
+  await click('Kapitelabschluss starten')
+  await vi.waitFor(() => expect(wrapper.find('.path-chapter-test').exists()).toBe(true))
+  const first = saved().chapterTest!.queue[0]!
+  await click('Lösung ansehen')
+  await click('Weiter')
+  await vi.waitFor(() => expect(saved().chapterTest?.queue.at(-1)).toBe(first))
+  const closeOld = await reopenPath()
+  try {
+    expect(saved().chapterTest?.queue).toHaveLength(2)
+    expect(wrapper.find('.path-chapter-test').exists()).toBe(true)
+    while (saved().chapterTest) {
+      const test = saved().chapterTest!
+      const task = content.chapters[0]!.objectives.flatMap(goal => goal.checks).find(a => a.id === test.activityId)!.task
+      await vi.waitFor(() => expect(wrapper.find('.path-chapter-test input:not([disabled])').exists()).toBe(true))
+      if (task.kind === 'cloze') for (const gap of task.gaps) await wrapper.get(`.path-chapter-test input[aria-label="${gap.id}"]`).setValue(gap.answer)
+      else if (task.kind === 'calculation' && task.answer.kind === 'number') await wrapper.get('.path-chapter-test input').setValue(task.answer.value)
+      await click('Antwort prüfen')
+      await click('Weiter')
+      await vi.waitFor(() => expect(saved().chapterTest?.activityId).not.toBe(test.activityId))
+    }
+    expect(saved().completedChapters).toEqual(['grundwert'])
+  } finally { await closeOld() }
+})
+it('goes straight to the self-check for known material and keeps that across a reload', async () => {
+  const key = await ctx.library.installPath(activeExample)
+  await ctx.open('/learn/' + key)
+  await click('Kann ich schon: direkt zur Selbstkontrolle')
+  await vi.waitFor(() => expect(saved()).toMatchObject({ phase: 'check', skipped: true }))
+  const closeOld = await reopenPath()
+  try {
+    expect(saved()).toMatchObject({ phase: 'check', skipped: true, seenChecks: [saved().selfCheck!.queue[0]] })
+    expect(wrapper.get('.path-round-progress').text()).toContain('1')
+  } finally { await closeOld() }
+})
+it('finishes a legacy path through both chapter tests', async () => {
+  const content = normalizePath(example)
+  const key = await ctx.library.installPath(content)
+  const passed = content.chapters.flatMap(chapter => chapter.objectives.map(goal => goal.id))
+  // The last objective was just passed, so its result screen is still stored.
+  await ctx.library.updatePath(key, row => ({ ...row.progress, passed, completedChapters: ['grundwert'], lastPass: { objectiveId: 'wechsel', feedback: 'Gut.' } }))
+  await ctx.open('/learn/' + key)
+  await click('Kapitelabschluss starten')
+  await vi.waitFor(() => expect(wrapper.find('.path-chapter-test input:not([disabled])').exists()).toBe(true))
+  expect(saved().chapterTest!.queue).toHaveLength(2)
+  while (saved().chapterTest) {
+    const test = saved().chapterTest!
+    const task = content.chapters.flatMap(c => c.objectives).flatMap(goal => goal.checks).find(a => a.id === test.activityId)!.task
+    await vi.waitFor(() => expect(wrapper.find('.path-chapter-test input:not([disabled])').exists()).toBe(true))
+    if (task.kind === 'cloze') for (const gap of task.gaps) await wrapper.get(`.path-chapter-test input[aria-label="${gap.id}"]`).setValue(gap.answer)
+    else if (task.kind === 'calculation' && task.answer.kind === 'number') await wrapper.get('.path-chapter-test input').setValue(task.answer.value)
+    await click('Antwort prüfen')
+    await click('Weiter')
+    await vi.waitFor(() => expect(saved().chapterTest?.activityId).not.toBe(test.activityId))
+  }
+  await vi.waitFor(() => expect(wrapper.get('.path-study h2').text()).toBe('Lernpfad abgeschlossen'))
 })
 it('lets the learner expand and collapse the full path title', async () => {
   const key = await ctx.library.installPath(example)

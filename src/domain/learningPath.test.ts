@@ -16,6 +16,7 @@ function firstCheck() {
 function secondCheck() {
   const row = firstCheck()
   row.progress = gradeLocal(row, { kind: 'text', value: '15' })
+  row.progress.completedChapters = ['grundwert'] // the chapter gate is covered in pathChapters.test.ts
   row.progress = advance(row)
   row.progress = gradeLocal(row, { kind: 'fields', values: { basis: '50', prozent:'20' } })
   row.progress = advance(row)

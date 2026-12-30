@@ -2,7 +2,7 @@
 
 [Projekt und Schnellstart](../README.md)
 
-Die folgenden Anleitungen beschreiben den aktuellen Ablauf. Englische Bedienungs- und Entwicklungsanleitungen wurden aus der früheren langen README ausgelagert; Formatbeschreibungen und Autorenprompts bleiben deutsch. Historische Berichte sind weiter unten getrennt aufgeführt.
+Die folgenden Anleitungen beschreiben den aktuellen Ablauf. Englische Bedienungs- und Entwicklungsanleitungen wurden aus der früheren langen README ausgelagert; Formatbeschreibungen und Autorenprompts bleiben deutsch.
 
 ## Nutzung und Betrieb
 
@@ -25,25 +25,15 @@ Die Prompts sind vollständige Kopiervorlagen. Formatbeispiele und Schema beschr
 | --- | --- | --- |
 | Neue Karten | [Karten erstellen](flashcard-prompt.md) | [Alle Aufgabentypen](task-types.example.json) |
 | Karten aktualisieren | [Stapel überarbeiten](flashcard-update-prompt.md) | [Zusatzdatei](json-supplements.example.json) |
-| Lernpfad | [Lernpfad erstellen](learning-path-prompt.md) | [Grundbeispiel](learning-path.example.json) · [Runden](learning-path.rounds.example.json) |
+| Lernpfad | [Lernpfad erstellen](learning-path-prompt.md) | [Grundbeispiel](learning-path.example.json) · [Runden](learning-path.rounds.example.json) · [Version 3](learning-path.v3.example.json) |
 | Ausführbare Coding-Aufgaben | [Format und Laufzeit](development.md#local-coding-exercises) | [Coding-Grundlagen](coding-basics.example.json) |
 
-[Lernpfad-Schema](learning-path.schema.json): Version 1 und 2; ausführbare Coding-Aufgaben benötigen Version 2. Die Laufzeit prüft zusätzliche Beziehungen zwischen Feldern und IDs. JSON erhält interaktive Aufgaben und Lernstände; CSV/TXT-Reimport erzeugt Textkarten.
+[Lernpfad-Schema](learning-path.schema.json): Version 1 bis 3; ausführbare Coding-Aufgaben benötigen mindestens Version 2, Version 3 verlangt in Prüfungen selbst erzeugte Antworten. Die Laufzeit prüft zusätzliche Beziehungen zwischen Feldern und IDs. JSON erhält interaktive Aufgaben und Lernstände; CSV/TXT-Reimport erzeugt Textkarten.
 
 ## Prüfungen
 
 Die aktuellen Befehle stehen unter [Entwicklung und Tests](development.md#install-and-run) und [UI-Review](development.md#ui-review-gallery). Maßgeblich für den aktuellen Arbeitsstand ist ein neuer Prüflauf, nicht eine Testzahl aus einem Bericht. Electron-Screenshots prüfen Chromium-Layouts und ersetzen keine nativen Geräte- oder Safari/WebKit-Tests.
 
-## Historische Berichte und eingefrorene Prüfungen
+## Promptvergleich
 
-Diese Dateien dokumentieren den damaligen Stand. Ihre Befunde, Versionsangaben und Testzahlen sind keine aktuellen Freigaben. Sie bleiben an ihren bisherigen Pfaden, damit bestehende Verweise erhalten bleiben.
-
-| Zeitraum | Bericht |
-| --- | --- |
-| Dezember 2026 | [App-Review](review-2026-12-11.md) · [Nachverfolgung](review-remediation-2026-12-11.md) |
-| November 2026 | [Forschungsabgleich](lernstrategien-abgleich-2026-11-10.md) · [Aufgabentypen-Review](task-types-review-2026-11-13.md) |
-| November 2026 | [Aufgabenqualität: Umsetzungsplan](task-quality-implementation.md) · [Abnahmebericht](task-quality-validation.md) |
-| Oktober 2026 | [Plattformprüfung](platform-completeness-2026-10-06.md) · [Design-Review](design-review-task-types-2026-10-14.md) |
-| Promptvergleich | [Methodik und Ergebnisse](prompt-quality/README.md) · [eingefrorene Lernpfad-Baseline](prompt-quality/learning-path-baseline.md) |
-
-`prompt-quality/prompts/` und `prompt-quality/runs/` enthalten eingefrorene Eingaben und Ergebnisse für reproduzierbare Vergleiche. Für neue Inhalte die oben verlinkten aktuellen Autorenprompts verwenden; historische Prüfdaten nicht nachträglich an neue Regeln anpassen.
+[Methodik und Ergebnisse](prompt-quality/README.md) · [eingefrorene Lernpfad-Baseline](prompt-quality/learning-path-baseline.md). `prompt-quality/prompts/` enthält eingefrorene Eingaben für reproduzierbare Vergleiche; Ergebnisläufe und datierte Berichte bleiben lokal und werden nicht versioniert.

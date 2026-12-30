@@ -13,7 +13,7 @@ import { useI18n } from '../i18n'
 const CodingEditor = defineAsyncComponent(() => import('./CodingEditor.vue'))
 import MathContent from './MathContent.vue'
 const props = withDefaults(defineProps<{ row: SavedPath; objective: Objective; activity: Activity; scope: CodingDraft['scope']; disabled?: boolean; allowRestart?: boolean; assisted?: boolean }>(), { allowRestart: true })
-const emit = defineEmits<{ submit: [result: PathAnswerResult]; restart: [] }>()
+const emit = defineEmits<{ submit: [result: PathAnswerResult]; restart: []; unavailable: []; available: []; solution: [] }>()
 const { t } = useI18n(), library = useLibraryStore()
 const task = props.activity.coding!, path = pathKey(props.row.content)
 const fingerprint = JSON.stringify(task)
@@ -72,6 +72,8 @@ async function execute() {
     const result = await runCoding(task, { ...draft.value.files }, controller.signal)
     if (request !== serial) return
     run.value = result
+    if (result.status === 'unavailable') emit('unavailable')
+    else if (result.status === 'complete') emit('available')
     const checked = codingResult(props.activity, { ...draft.value, assisted: draft.value.assisted || !!props.assisted }, result)
     if (checked) emit('submit', checked)
     if (['html', 'css'].includes(task.language)) {
@@ -88,7 +90,7 @@ async function execute() {
 async function showHelp(kind: 'hint' | 'solution' | 'lesson') {
   stop()
   draft.value.assisted = true; store()
-  try { await flush(); await library.updatePath(path, ({ progress }) => recordContact(progress, props.objective.id, kind === 'hint' ? 'practice' : kind)); help.value = kind }
+  try { await flush(); await library.updatePath(path, ({ progress }) => recordContact(progress, props.objective.id, kind === 'hint' ? 'practice' : kind)); help.value = kind; if (kind === 'solution') emit('solution') }
   catch (reason) { report(reason) }
 }
 function restart() { stop(); draft.value = { ...fresh(), attempt: draft.value.attempt + 1 }; help.value = undefined; run.value = undefined; preview.value?.replaceChildren(); store(); emit('restart') }

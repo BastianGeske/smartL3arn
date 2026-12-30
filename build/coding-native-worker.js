@@ -36,12 +36,18 @@ async function cRun(language, files, stdin) {
   }
   const input = language === 'c' ? 'main.c' : 'main.cpp'
   api.memfs.addFile(input, files[input])
-  const clang = await api.getModule('clang22-noeh.wasm')
   try {
+    const clang = await api.getModule('clang22-noeh.wasm')
     await api.run(clang, 'clang', '-cc1', '-triple', 'wasm32-unknown-wasi', '-emit-obj', ...api.clangCommonArgs,
       language === 'c' ? '-std=c17' : '-std=c++17', '-O0', '-o', 'main.o', '-x', language === 'c' ? 'c' : 'c++', input)
     await api.link('main.o', 'main.wasm')
-  } catch { return { status: 'compile-error', diagnostics: cleanDiagnostics(diagnostics), stdout: '', exitCode: 1 } }
+  } catch (error) {
+    // Clang and wasm-ld reject source code with an exit code. Anything else is the toolchain failing.
+    if (typeof error.code !== 'number' && error.message !== 'Output limit exceeded') {
+      return { status: 'unavailable', diagnostics: String(error.message).slice(0, 4000), stdout: '', exitCode: 1 }
+    }
+    return { status: 'compile-error', diagnostics: cleanDiagnostics(diagnostics), stdout: '', exitCode: 1 }
+  }
   const module = await WebAssembly.compile(api.memfs.getFileContents('main.wasm'))
   if (WebAssembly.Module.imports(module).some(i => !['wasi_snapshot_preview1', 'wasi_unstable'].includes(i.module))) {
     return { status: 'runtime-error', diagnostics: 'Unsupported host import', stdout: '', exitCode: 1 }

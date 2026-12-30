@@ -10,6 +10,8 @@ export interface WrittenCheck {
 export interface Activity {
   id: string; question: string; task: TaskDefinition; hint: string; solution: string; feedback: string
   skillGroup?: string
+  /** Solved steps shown above a practice question; `flawed` marks an example with a mistake to find. */
+  given?: { steps: string[]; flawed?: true }
   written?: WrittenCheck
   coding?: CodingTask
 }
@@ -17,6 +19,7 @@ export interface Objective {
   id: string; goal: string; evidence: string; source: string; explanation: string; example: string
   opening?: { question: string; answer: string }; reviewChecks?: Activity[]
   requiredEvidence?: 'code'; contrastGroup?: string
+  exampleSteps?: { text: string; why: string }[]; checkpoint?: { question: string; answer: string }; keyPoints?: string[]
   practice: Activity; checks: Activity[]
   practiceExtras?: Activity[]
   selfCheckSize?: number
@@ -24,7 +27,7 @@ export interface Objective {
 export interface Chapter { id: string; title: string; objectives: Objective[] }
 export interface ReviewCard { id: string; objectiveId: string; front: string; back: string }
 export interface LearningPath {
-  format: 'smartL3arn.learningPath'; schemaVersion: 1 | 2; id: string; version: number; title: string
+  format: 'smartL3arn.learningPath'; schemaVersion: 1 | 2 | 3; id: string; version: number; title: string
   chapters: Chapter[]; reviewCards: ReviewCard[]
 }
 export interface ObjectiveReview {
@@ -33,10 +36,16 @@ export interface ObjectiveReview {
   lastResult?: 'independent' | 'missed' | 'assisted'; gapDays?: number
   lastCase?: 'new' | 'repeat' | 'lesson'
   retention?: 'confirmed' | 'reinforce'; confirmedOn?: string
+  /** Independent successes on separate later days since the last miss. */
+  successes?: number
+}
+export interface LessonWork {
+  shown: number; checkpoint?: string; guess?: string; explain?: string; draft?: string; opening?: string; summary?: string; confidence?: 'sure' | 'partly' | 'unsure'
 }
 export interface ReviewSession {
   queue: string[]; activityId: string; draft: StudyResponse
   hintRevealed?: boolean
+  selfRating?: string
   caseType: 'new' | 'repeat' | 'lesson'; assisted: boolean; retry: boolean
   outcome: 'open' | 'correct' | 'incorrect'
   revealed?: true
@@ -48,6 +57,7 @@ export interface PathAnswerResult {
   response?: StudyResponse
   prose?: string
   criteria?: { id: string; status: 'satisfied' | 'missing' | 'unclear'; reason: string }[]
+  selfRated?: true
   code?: { files: Record<string, string>; passed: boolean; runtime: string; fingerprint: string }
 }
 export interface CodingDraft {
@@ -63,6 +73,16 @@ export interface ObjectiveStep { phase: 'lesson' | 'practice' | 'check'; variant
   help: 'none' | 'hint' | 'lesson' | 'solution'; outcome: 'open' | 'retry' | 'next'
   mode: 'local' | 'written'; prose: string; draft?: StudyResponse; feedback: string; seenChecks?: string[]
   orderingInput?: 'construct'
+  lessonWork?: LessonWork
+  /** Practice cases that were only solved with the solution shown and have to be repeated. */
+  missed?: string[]
+  redoing?: true
+  /** The learner went from the lesson straight to the self-check. */
+  skipped?: true
+  /** Free answer given before the options of a recognition check are shown. */
+  recall?: string
+  /** Submitted explanation that is waiting for the learner's own criteria rating. */
+  selfRating?: string
   result?: PathAnswerResult
   selfCheck?: SelfCheckRound
   practiceAnswers?: PathAnswerResult[]
@@ -72,17 +92,27 @@ export interface Progress extends ObjectiveStep {
   contacts?: { objectiveId: string; at: number; day: string; kind: 'lesson' | 'solution' | 'practice' | 'feedback' }[]
   attempts?: { objectiveId: string; at: number; day: string; phase: 'practice' | 'check' | 'review'; attempt: number; result: PathAnswerResult }[]
   roundHistory?: { objectiveId: string; round: SelfCheckRound }[]
-  gaps?: { objectiveId: string; group: string }[]
+  gaps?: { objectiveId: string; group: string; practice?: true }[]
+  /** Code objectives whose local runtime did not start on this device; they never lock chapters. */
+  unavailableCode?: string[]
   codeValidations?: { activityId: string; model: string; fingerprint: string }[]
   passed: string[]; attempt: number; transferred: string[]; practiceOnly: string[]
   reviews?: ObjectiveReview[]; reviewSession?: ReviewSession
   activeObjectiveId?: string
+  completedChapters?: string[]
+  chapterTest?: ChapterTest
   pausedObjectives?: { objectiveId: string; step: ObjectiveStep }[]
   practiceDrafts?: { activityId: string; draft: StudyResponse }[]
   lastPass?: { objectiveId: string; feedback: string; result?: PathAnswerResult }
-  completedChecks?: { objectiveId: string; round: SelfCheckRound }[]
+  completedChecks?: { objectiveId: string; round: SelfCheckRound; confidence?: LessonWork['confidence'] }[]
+}
+export interface ChapterTest {
+  chapterId: string; queue: string[]; activityId: string; draft: StudyResponse; total: number
+  recall?: string; selfRating?: string; assisted?: true; consulted?: string[]; result?: PathAnswerResult
 }
 export interface SavedPath { content: LearningPath; progress: Progress }
+export function recognitionTask(task: TaskDefinition): boolean
+export function explanationTask(task: TaskDefinition): boolean
 export function missingSource(value: unknown): string[] | null
 export function normalizePath(value: unknown): LearningPath
 export function normalizePaths(value: unknown): SavedPath[]

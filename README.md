@@ -29,7 +29,7 @@ The runtime preparation is required before the first production web build. Gener
 - **Learning paths:** source-based lessons, worked examples, guided practice, self-check rounds and delayed reviews. Optional coding tasks run in local restricted runtimes.
 - **Data:** JSON preserves task definitions and learning progress. CSV/TXT are text exchange formats. Use **Export All** for a complete library backup.
 
-Start with the [study guide](docs/study-guide.md) or import the [task example deck](docs/task-types.example.json) / [learning-path example](docs/learning-path.example.json).
+Start with the [study guide](docs/study-guide.md) or import the [task example deck](docs/task-types.example.json) / [learning-path example](docs/learning-path.v3.example.json).
 
 ## Documentation
 

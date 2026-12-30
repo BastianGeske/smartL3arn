@@ -97,6 +97,6 @@ it('records and schedules genuinely tested code in a delayed review', () => {
   const activity = row.content.chapters[0]!.objectives[0]!.reviewChecks!.find(a => a.id === id)!
   row.progress = gradeCodingReview(row, { activityId: id, verdict: 'correct', assisted: false,
     code: { files: activity.coding!.files, passed: true, runtime: 'coding-1', fingerprint: codingFingerprint(activity.coding!, activity.coding!.files) } }, '2026-01-03')
-  expect(row.progress.reviews![0]!.retention).toBe('confirmed')
+  expect(row.progress.reviews![0]).toMatchObject({ successes: 1 })
   expect(normalizePaths([row])[0]!.progress.attempts!.at(-1)!.phase).toBe('review')
 })

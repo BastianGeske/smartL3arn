@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { pathKey, type Progress, type SavedPath } from '../../shared/learning-paths.mjs'
 import { usePathDraftWrite } from '../composables/usePathDraftWrite'
 import { recordContact } from '../domain/pathEvidence'
-import { gradeReview, nextReview, reviewAnswerError, reviewPosition } from '../domain/pathReview'
+import { gradeReview, nextReview, reviewAnswerError, reviewPosition, startReviewRating } from '../domain/pathReview'
 import { localPathResult } from '../domain/pathFeedback'
 import type { StudyResponse } from '../domain/types'
 import { useI18n } from '../i18n'
@@ -15,6 +15,9 @@ import PathFeedback from './PathFeedback.vue'
 import MathContent from './MathContent.vue'
 import TaskQuestion from './TaskQuestion.vue'
 import TaskResponse from './TaskResponse.vue'
+import PathRecallGate from './PathRecallGate.vue'
+import PathSelfRating from './PathSelfRating.vue'
+import { explanationTask, recognitionTask } from '../../shared/learning-paths.mjs'
 import StudyWorkspace from './StudyWorkspace.vue'
 import { useWorkspaceIdentity } from '../composables/useWorkspaceIdentity'
 import { answerTargets, insertResult } from '../domain/workspace/answers'
@@ -51,9 +54,14 @@ function insertWorkspaceAnswer(target: string, value: string) {
 function checkCoding(result: PathAnswerResult) { return change(row => gradeCodingReview(row, result)) }
 function restartCoding() { return change(({ progress }) => ({ ...progress, reviewSession: { ...progress.reviewSession!, outcome: 'open', retry: true, assisted: false, hintRevealed: false } })) }
 const feedback = computed(() => session.value?.outcome !== 'open' && activity.value
-  ? localPathResult(activity.value, session.value.draft, session.value.assisted, session.value.revealed) : undefined)
+  ? (explanationTask(activity.value.task)
+    ? [...props.row.progress.attempts ?? []].reverse().find(a => a.phase === 'review' && a.result.activityId === activity.value.id)?.result
+    : localPathResult(activity.value, session.value.draft, session.value.assisted, session.value.revealed)) : undefined)
 onMounted(() => heading.value?.focus())
 const token = computed(() => JSON.stringify([pathKey(props.row.content), session.value?.queue, session.value?.activityId, session.value?.retry]))
+// The free answer only gates the options here, so it is not persisted.
+const recalled = ref<{ token: string; text: string }>()
+const needsRecall = computed(() => session.value.outcome === 'open' && recognitionTask(activity.value.task) && recalled.value?.token !== token.value)
 watch(token, async () => {
   explanationOpen.value = false
   if (session.value) answer.value = session.value.draft
@@ -126,6 +134,7 @@ function submit(reveal = false) {
   if (!reveal) void workspace.value?.evaluateWorking()
   return change(row => gradeReview(row, value, reveal))
 }
+function rate(met: string[]) { return change(row => gradeReview(row, answer.value, false, undefined, met)) }
 function advanceWorkspaceReview(row: SavedPath): Progress { return nextReview(row) }
 function retryWorkspaceReview(row: SavedPath): Progress { return nextReview(row, true) }
 function hint() {
@@ -183,7 +192,20 @@ async function backToAnswer() {
     <CodingActivity v-if="activity.coding && pos.goal" :key="token" ref="coding" :row="row" :objective="pos.goal" :activity="activity" scope="review" :disabled="busy || session.outcome !== 'open'" :allow-restart="!busy" @submit="checkCoding" @restart="restartCoding" />
     <template v-else>
     <TaskQuestion v-if="activity.task.kind !== 'cloze'" :card="{front:activity.question, task:activity.task}" interactive format-bold />
-    <TaskResponse :key="token" :front="activity.question" :task="activity.task" :model-value="answer" construct-order
+    <PathRecallGate v-if="needsRecall" :key="token" :disabled="busy" @done="text => recalled = { token, text }" />
+    <p v-if="recalled?.token === token" class="path-opening">{{ t('path.recall.yours') }}: {{ recalled.text }}</p>
+    <template v-if="explanationTask(activity.task)">
+      <PathSelfRating v-if="session.selfRating !== undefined" :key="token" :written="activity.written!" :answer="session.selfRating"
+        :disabled="busy" @rate="rate" />
+      <template v-else>
+        <label for="review-explanation"><MathContent :text="activity.written!.question" format-bold /></label>
+        <textarea id="review-explanation" class="textarea" rows="5" maxlength="4000" :disabled="busy || session.outcome !== 'open'"
+          :value="answer.kind === 'text' ? answer.value : ''" @input="edit({ kind: 'text', value: ($event.target as HTMLTextAreaElement).value })" />
+        <button v-if="session.outcome === 'open'" class="btn btn-primary" type="button" :disabled="busy || answer.kind !== 'text' || !answer.value.trim()"
+          @click="change(startReviewRating)">{{ t('path.self.start') }}</button>
+      </template>
+    </template>
+    <TaskResponse v-else-if="!needsRecall" :key="token" :front="activity.question" :task="activity.task" :model-value="answer" construct-order
       :disabled="busy || session.outcome !== 'open'" format-bold @update:model-value="edit" @submit="submit()" />
     <template v-if="session.outcome === 'open'">
       <div v-if="session.hintRevealed" class="path-opening">
@@ -191,7 +213,7 @@ async function backToAnswer() {
         <MathContent :text="activity.hint" format-bold />
       </div>
       <div class="path-response-actions">
-        <button class="btn btn-primary" :disabled="busy" @click="submit()">{{ t('path.submit') }}</button>
+        <button v-if="!needsRecall && !explanationTask(activity.task)" class="btn btn-primary" :disabled="busy" @click="submit()">{{ t('path.submit') }}</button>
         <div class="path-actions path-help" role="group" :aria-label="t('path.help')">
           <button class="btn btn-quiet btn-sm" :disabled="busy || session.hintRevealed" @click="hint">{{ t('path.hint') }}</button>
           <button class="btn btn-quiet btn-sm" :disabled="busy" @click="submit(true)">{{ t('path.solution') }}</button>

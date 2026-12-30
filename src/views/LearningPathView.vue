@@ -13,6 +13,12 @@ import PathFeedback from '../components/PathFeedback.vue'
 import PathRoundSummary from '../components/PathRoundSummary.vue'
 import PathTopics from '../components/PathTopics.vue'
 import PathReview from '../components/PathReview.vue'
+import PathGiven from '../components/PathGiven.vue'
+import PathLesson from '../components/PathLesson.vue'
+import PathChapterTest from '../components/PathChapterTest.vue'
+import PathRecallGate from '../components/PathRecallGate.vue'
+import PathSelfRating from '../components/PathSelfRating.vue'
+import { firstOpenObjective, lockedObjective, pendingChapterTest, startChapterTest } from '../domain/pathChapters'
 import { dueObjectives, revisitCompleted, startReview } from '../domain/pathReview'
 import { useCalendarStore } from '../stores/calendar'
 import CodingActivity from '../components/CodingActivity.vue'
@@ -30,9 +36,9 @@ import { responseText } from '../domain/tasks'
 import TaskQuestion from '../components/TaskQuestion.vue'
 import { useI18n } from '../i18n'
 import { useLibraryStore } from '../stores/library'
-import { pathKey, practiceCases, selfCheckRequired, type Activity, type Progress, type SavedPath } from '../../shared/learning-paths.mjs'
+import { pathKey, explanationTask, practiceCases, recognitionTask, selfCheckRequired, type Activity, type LessonWork, type Progress, type SavedPath } from '../../shared/learning-paths.mjs'
 import { parseNumeric } from '../../shared/tasks.mjs'
-import { advance, assist, attemptKey, completeOrderingCheck, gradeLocal, position, relearnObjective, switchObjective } from '../domain/learningPath'
+import { advance, assist, attemptKey, completeOrderingCheck, gradeLocal, position, rateSelf, relearnObjective, skipToCheck, startSelfRating, switchObjective } from '../domain/learningPath'
 import { AI_TEXT_LIMIT, fieldValue, responseError } from '../domain/tasks'
 import type { StudyResponse } from '../domain/types'
 import { saveExport } from '../services/native'
@@ -48,7 +54,7 @@ const pos = computed(() => row.value && position(row.value))
 const p = computed(() => row.value?.progress)
 const calendar = useCalendarStore()
 const dueCount = computed(() => row.value ? Math.min(3, dueObjectives(row.value, calendar.today).length) : 0)
-const revealed = ref(false), openingAnswer = ref<HTMLElement>(), resultAcknowledged = ref(false)
+const resultAcknowledged = ref(false)
 const wantsReview = computed(() => route.query.review === '1')
 const hasReview = computed(() => Boolean(p.value?.reviewSession))
 const reviewing = computed(() => wantsReview.value && hasReview.value)
@@ -62,6 +68,7 @@ const passActivity = computed(() => passGoal.value?.checks.find(activity => acti
 const practiceSet = computed(() => pos.value?.goal?.practiceExtras ? practiceCases(pos.value.goal) : undefined)
 const round = computed(() => p.value?.selfCheck)
 const completedRounds = computed(() => new Map(p.value?.completedChecks?.map(entry => [entry.objectiveId, entry.round])))
+function completedEntry(objectiveId: string) { return p.value?.completedChecks?.find(entry => entry.objectiveId === objectiveId) }
 const passRound = computed(() => completedRounds.value.get(passGoal.value?.id ?? ''))
 const visitedRound = computed(() => completedRounds.value.get(completedTopic.value?.id ?? ''))
 const finishedRound = computed(() => passGoal.value ? passRound.value
@@ -70,8 +77,10 @@ const activeAnswer = computed(() => round.value
   ? p.value?.outcome === 'retry' ? round.value.answers.at(-1) : undefined
   : p.value?.result)
 const roundPosition = computed(() => round.value ? round.value.answers.length + Number(p.value?.outcome === 'open') : 0)
-const practiceLast = computed(() => !!practiceSet.value && p.value?.phase === 'practice' && p.value.variant === practiceSet.value.length - 1)
-const afterPractice = computed(() => p.value?.phase === 'practice' && practiceSet.value && !practiceLast.value ? 'path.round.nextPractice'
+const practiceLast = computed(() => !!practiceSet.value && p.value?.phase === 'practice' && !p.value.missed?.length
+  && (p.value.redoing || p.value.variant === practiceSet.value.length - 1))
+const afterPractice = computed(() => p.value?.phase === 'practice' && practiceSet.value && !p.value.redoing && p.value.variant < practiceSet.value.length - 1 ? 'path.round.nextPractice'
+  : p.value?.phase === 'practice' && p.value.missed?.length ? 'path.mastery.redo'
   : practiceLast.value ? 'path.round.start' : 'path.toCheck')
 const topics = ref<InstanceType<typeof PathTopics>>()
 const repeat = ref<InstanceType<typeof PathPractice>>()
@@ -83,7 +92,6 @@ const completedTopic = computed(() => row.value?.content.chapters.flatMap(chapte
 const explanationOpen = ref(false), explanationHeading = ref<HTMLElement>(), taskPanel = ref<HTMLElement>()
 const lastAnswerControl = ref<HTMLElement>()
 watch([key, () => pos.value?.goal?.id], () => {
-  revealed.value = false
   resultAcknowledged.value = false
 })
 watch(key, () => { visitedId.value = undefined; repeatActivity.value = undefined; topicError.value = '' })
@@ -98,11 +106,7 @@ async function continueFromResult() {
   await nextTick()
   heading.value?.focus()
 }
-async function revealOpening() {
-  revealed.value = true
-  await nextTick()
-  openingAnswer.value?.focus()
-}
+function saveLesson(lessonWork: LessonWork) { return change(({ progress }) => ({ ...progress, lessonWork })) }
 function setReviewRoute(open: boolean) {
   const query = { ...route.query }
   if (open) query.review = '1'
@@ -147,6 +151,33 @@ const roundWrittenRestricted = computed(() => !!round.value && !!pos.value?.acti
   (pos.value.activity.written?.practiceOnly || p.value?.practiceOnly.includes(pos.value.activity.id)))
 const writtenInput = computed(() => pos.value?.activity?.written?.input ?? 'text')
 const formulaPromptId = useId()
+// Explanations can always be answered offline and rated against the reference; code needs a real check.
+const selfRatable = computed(() => writtenInput.value !== 'code' && !pos.value?.activity?.written?.practiceOnly
+  && !p.value?.practiceOnly.includes(pos.value?.activity?.id ?? ''))
+const writtenAllowed = computed(() => !!pos.value?.activity?.written && !roundWrittenRestricted.value && (writtenReady.value || selfRatable.value))
+const explanationOnly = computed(() => !!pos.value?.activity && explanationTask(pos.value.activity.task))
+const needsRecall = computed(() => p.value?.phase === 'check' && p.value.outcome === 'open' && p.value.recall === undefined
+  && !!pos.value?.activity && !pos.value.activity.coding && recognitionTask(pos.value.activity.task))
+const chapterPending = computed(() => row.value && pendingChapterTest(row.value))
+const chapterGate = computed(() => !!chapterPending.value && (!pos.value?.goal || lockedObjective(row.value!, pos.value.goal.id)))
+const openGoal = computed(() => row.value && firstOpenObjective(row.value))
+const blockedGoal = computed(() => !!pos.value?.goal && !!openGoal.value && lockedObjective(row.value!, pos.value.goal.id))
+function markUnavailable() {
+  const id = pos.value!.goal!.id
+  return library.updatePath(key.value, ({ progress }) => ({ ...progress, unavailableCode: [...new Set([...(progress.unavailableCode ?? []), id])] })).catch(report)
+}
+function markAvailable() {
+  const id = pos.value!.goal!.id
+  if (!p.value?.unavailableCode?.includes(id)) return
+  return library.updatePath(key.value, ({ progress }) => ({ ...progress, unavailableCode: progress.unavailableCode!.filter(entry => entry !== id) })).catch(report)
+}
+// The code component shows its own solution, so the case has to be queued for repetition here.
+function markMissed() {
+  const id = pos.value!.activity!.id
+  if (p.value?.phase !== 'practice') return
+  return library.updatePath(key.value, ({ progress }) => ({ ...progress, missed: [...(progress.missed ?? []).filter(entry => entry !== id), id] })).catch(report)
+}
+function saveRecall(text: string) { return change(({ progress }) => ({ ...progress, recall: text })) }
 const showUnderstanding = ref(false)
 const codePasteRejected = ref(false)
 const solution = computed(() => {
@@ -371,7 +402,7 @@ function useHelp(help: Exclude<Progress['help'],'none'>) {
   return change(current => assist(current, help))
 }
 function switchMode(mode: Progress['mode']) {
-  if (mode === p.value?.mode || (mode === 'written' && (!writtenReady.value || roundWrittenRestricted.value))) return
+  if (mode === p.value?.mode || (mode === 'written' && !writtenAllowed.value) || (mode === 'local' && explanationOnly.value)) return
   cancelAi()
   waiting.value = false
   return change(({ progress }) => ({ ...progress, mode, attempt: progress.attempt + 1 }))
@@ -413,7 +444,7 @@ async function submitCoding(result: PathAnswerResult) {
 async function share() {
   if (!row.value) return
   const content = row.value.content
-  try { await saveExport(content.id + '-v' + content.version + '.json', JSON.stringify({ ...content, schemaVersion: 2 }), 'application/json') }
+  try { await saveExport(content.id + '-v' + content.version + '.json', JSON.stringify({ ...content, schemaVersion: Math.max(2, content.schemaVersion) }), 'application/json') }
   catch (e) { actionNotice.value = e instanceof Error ? e.message : t('path.saveFailed') }
 }
 async function transfer() {
@@ -448,11 +479,11 @@ function codeKeydown(event: KeyboardEvent) {
   setProse(edit.value)
   void nextTick(() => field.setSelectionRange(edit.start, edit.end))
 }
-watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass, reviewing], async () => {
+watch([key, () => pos.value?.goal?.id, () => p.value?.phase, () => p.value?.lessonWork?.opening, showPass, reviewing], async () => {
   await nextTick()
   const current = row.value, goal = pos.value?.goal
   if (!current || !goal || current.progress.phase !== 'lesson' || reviewing.value || completedTopic.value || showPass.value
-    || goal.opening && !revealed.value) return
+    || goal.opening && current.progress.lessonWork?.opening === undefined) return
   const path = key.value
   await library.updatePath(path, row => position(row).goal?.id === goal.id && row.progress.phase === 'lesson'
     ? recordContact(row.progress, goal.id, 'lesson') : row.progress).catch(report)
@@ -475,6 +506,11 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
         </header>
         <PathReview v-if="reviewing" :key="key" :row="row" @pause="setReviewRoute(false)" />
         <template v-else>
+          <div v-if="chapterPending && !p.chapterTest && !chapterGate" class="path-review-entry">
+            <AppIcon name="check-circle-2" :size="19" />
+            <p>{{ t('path.chapter.title') }} · {{ chapterPending.title }}</p>
+            <button class="btn btn-secondary btn-sm" :disabled="saving || waiting" @click="change(row => startChapterTest(row))">{{ t('path.chapter.start') }}</button>
+          </div>
           <div v-if="hasReview || (!completedTopic && dueCount)" class="path-review-entry">
             <AppIcon name="calendar-days" :size="19" />
             <p>{{ hasReview ? t('path.inReview') : t('path.delayedReview') }}</p>
@@ -487,7 +523,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
             @insert="insertWorkspaceAnswer">
           <div class="path-layout">
             <PathTopics :compact="workspaceOpen" :key="key" ref="topics" :chapters="row.content.chapters" :progress="p"
-              :selected="visitedId ?? pos.goal?.id" :active="pos.goal?.id" :reviews="reviews" :busy="saving"
+              :selected="visitedId ?? p.chapterTest?.queue[0] ?? pos.goal?.id" :active="pos.goal?.id" :reviews="reviews" :busy="saving"
               :error="topicError" @select="selectTopic" />
             <PathPractice v-if="completedTopic && repeatActivity" :key="repeatActivity.id" ref="repeat"
               :row="row" :objective="completedTopic" :activity="repeatActivity" @back="backToPath" />
@@ -500,12 +536,12 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
               <div class="path-example"><h3>{{ t('path.worked') }}</h3><MathContent :text="completedTopic.example" format-bold /></div>
               <details v-if="visitedRound" class="path-completed-round">
                 <summary>{{ t('path.round.reviewResult') }}</summary>
-                <PathRoundSummary @solution="contactResult(completedTopic.id)" :goal="completedTopic" :round="visitedRound" />
+                <PathRoundSummary @solution="contactResult(completedTopic.id)" :goal="completedTopic" :round="visitedRound" :confidence="completedEntry(completedTopic.id)?.confidence" />
               </details>
               <details class="path-practice-options">
                 <summary>{{ t('path.practiseAgain') }}</summary>
                 <ul>
-                  <li v-for="(activity, index) in [...practiceCases(completedTopic), ...completedTopic.checks]" :key="activity.id">
+                  <li v-for="(activity, index) in [...practiceCases(completedTopic), ...completedTopic.checks.filter(a => !explanationTask(a.task))]" :key="activity.id">
                     <span>{{ index < practiceCases(completedTopic).length
                       ? completedTopic.practiceExtras ? t('path.round.practiceLabel', { number: index + 1 }) : t('path.practice')
                       : t('path.checkVariant', { count: index - practiceCases(completedTopic).length + 1 }) }}</span>
@@ -518,8 +554,10 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
               <p v-if="notice" class="path-notice" role="status">{{ notice }}</p>
               <button class="btn btn-secondary" @click="backToPath">{{ t('path.backToPath') }}</button>
             </section>
+            <PathChapterTest v-else-if="p.chapterTest" :row="row" />
             <section v-else-if="finishedRound && (passGoal || pos.goal)" class="path-study path-round-result" :class="{ 'path-pass': !!passGoal }">
-              <PathRoundSummary @solution="contactResult((passGoal || pos.goal)!.id)" ref="roundSummaryView" :goal="(passGoal || pos.goal)!" :round="finishedRound" />
+              <PathRoundSummary @solution="contactResult((passGoal || pos.goal)!.id)" ref="roundSummaryView" :goal="(passGoal || pos.goal)!" :round="finishedRound"
+                :confidence="passGoal ? completedEntry(passGoal.id)?.confidence : p.lessonWork?.confidence" />
               <details class="path-example" @toggle="($event.target as HTMLDetailsElement).open && contactResult((passGoal || pos.goal)!.id)">
                 <summary>{{ t('path.reread') }}</summary>
                 <MathContent :text="(passGoal || pos.goal)!.explanation" format-bold />
@@ -537,7 +575,7 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                 </button>
                 <template v-else>
                   <button class="btn btn-primary" :disabled="saving" @click="change(relearnObjective)">{{ t('path.round.relearn') }}</button>
-                  <button class="btn btn-secondary" :disabled="saving" @click="change(advance)">{{ t('path.round.retry') }}</button>
+                  <button v-if="!p.skipped" class="btn btn-secondary" :disabled="saving" @click="change(advance)">{{ t('path.round.retry') }}</button>
                 </template>
               </div>
             </section>
@@ -548,6 +586,17 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
               <p v-if="notice" class="path-notice" role="status">{{ notice }}</p>
               <div class="path-next-objective"><span>{{ t('path.nextObjective') }}</span><strong>{{ pos.goal.goal }}</strong></div>
               <button class="btn btn-primary" @click="continueFromResult">{{ t('path.continueObjective') }}</button>
+            </section>
+            <section v-else-if="chapterGate" class="path-study path-pass">
+              <div class="path-result-title"><AppIcon name="check-circle-2" /><h2 ref="heading" tabindex="-1">{{ t('path.chapter.title') }}: {{ chapterPending!.title }}</h2></div>
+              <PathFeedback @solution="passGoal && contactResult(passGoal.id)" v-if="passAnswer && passActivity" :activity="passActivity" :result="passAnswer" />
+              <p>{{ t('path.chapter.intro') }}</p>
+              <p v-if="notice" class="path-notice" role="status">{{ notice }}</p>
+              <button class="btn btn-primary" :disabled="saving" @click="change(row => startChapterTest(row))">{{ t('path.chapter.start') }}</button>
+            </section>
+            <section v-else-if="pos.goal && blockedGoal" class="path-study path-pass">
+              <p>{{ t('path.chapter.blocked') }}</p>
+              <button class="btn btn-primary" :disabled="saving" @click="selectTopic(openGoal!.id)">{{ t('path.chapter.goOpen') }}</button>
             </section>
             <section v-else-if="pos.goal" class="path-study path-active-study" :aria-label="pos.goal.goal">
               <header class="path-step-heading">
@@ -565,31 +614,16 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                   <template v-else><span>{{ index + 1 }}</span>{{ t(`path.step.${phase}`) }}</template>
                 </li>
               </ol>
+              <p v-if="p.redoing" class="path-notice" role="status">{{ t('path.mastery.again') }}</p>
+              <p v-if="p.phase === 'check' && p.lessonWork?.confidence" class="path-notice">{{ t('path.confidence.was', { level: t(`path.confidence.${p.lessonWork.confidence}`) }) }}</p>
               <div v-if="p.phase === 'practice' && practiceSet || round" class="path-round-progress">
                 <strong>{{ round ? t('path.round.check') : t('path.practice') }}</strong>
                 <span>{{ t('path.round.position', { current: round ? roundPosition : p.variant + 1, total: round?.queue.length ?? practiceSet?.length ?? 0 }) }}</span>
                 <span v-if="round?.repeated.includes(pos.activity?.id ?? '')" class="path-round-repeat">{{ t('path.round.repeated') }}</span>
               </div>
               <template v-if="p.phase === 'lesson'">
-                <div v-if="pos.goal.opening && !revealed" class="path-opening">
-                  <h3>{{ t('path.optionalRecall') }}</h3>
-                  <MathContent :text="pos.goal.opening.question" format-bold />
-                </div>
-                <template v-else>
-                  <div v-if="pos.goal.opening" ref="openingAnswer" tabindex="-1" class="path-opening">
-                    <h3>{{ t('path.openingAnswer') }}</h3>
-                    <MathContent :text="pos.goal.opening.answer" format-bold />
-                  </div>
-                  <MathContent :text="pos.goal.explanation" format-bold />
-                  <div class="path-example"><h3>{{ t('path.worked') }}</h3><MathContent :text="pos.goal.example" format-bold /></div>
-                  <details><summary>{{ t('path.source') }}</summary><p><MathContent :text="pos.goal.source" format-bold /></p><p><MathContent :text="pos.goal.evidence" format-bold /></p></details>
-                </template>
-                <div class="path-actions">
-                  <button v-if="pos.goal.opening && !revealed" class="btn btn-primary" @click="revealOpening">{{ t('path.showLesson') }}</button>
-                  <button class="btn" :class="pos.goal.opening && !revealed ? 'btn-quiet' : 'btn-primary'" :disabled="saving" @click="change(advance)">
-                    {{ t('path.toPractice') }}
-                  </button>
-                </div>
+                <PathLesson :key="key + pos.goal.id" :path="key" :goal="pos.goal" :work="p.lessonWork" :disabled="saving" @save="saveLesson" @start="change(advance)" @error="report"
+                  :skippable="!!pos.goal.selfCheckSize && !p.seenChecks?.length" @skip="change(skipToCheck)" />
               </template>
               <template v-else-if="pos.activity">
                 <section v-if="explanationOpen" class="path-explanation">
@@ -600,19 +634,20 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                   <button class="btn btn-primary" @click="backToTask">{{ t('path.backToTask') }}</button>
                 </section>
                 <div v-if="pos.activity.coding && p.outcome === 'open'" class="path-actions"><button class="btn btn-secondary btn-sm" :aria-pressed="!showUnderstanding" @click="showUnderstanding = false">{{ t('coding.self') }}</button><button class="btn btn-secondary btn-sm" :aria-pressed="showUnderstanding" @click="showUnderstanding = true">{{ t('coding.understanding') }}</button></div>
-                <CodingActivity v-if="pos.activity.coding" v-show="!showUnderstanding" :key="questionKey" ref="coding" :row="row" :objective="pos.goal" :activity="pos.activity" :scope="p.phase === 'practice' ? 'practice' : 'check'" :disabled="saving || p.outcome !== 'open'" :allow-restart="!saving" :assisted="p.help !== 'none'" @submit="submitCoding" @restart="change(retryCoding)" />
+                <CodingActivity v-if="pos.activity.coding" v-show="!showUnderstanding" :key="questionKey + String(!!p.redoing)" ref="coding" :row="row" :objective="pos.goal" :activity="pos.activity" :scope="p.phase === 'practice' ? 'practice' : 'check'" :disabled="saving || p.outcome !== 'open'" :allow-restart="!saving" :assisted="p.help !== 'none'" @submit="submitCoding" @restart="change(retryCoding)" @unavailable="markUnavailable" @available="markAvailable" @solution="markMissed" />
                 <div v-if="pos.activity.coding && p.outcome !== 'open'" class="path-actions"><button class="btn btn-primary" :disabled="saving" @click="change(advance)">{{ t(p.outcome === 'next' ? afterPractice : 'path.retry') }}</button></div>
+                <PathGiven v-if="pos.activity.given && p.phase === 'practice' && !explanationOpen" :given="pos.activity.given" />
                 <div v-if="!pos.activity.coding || showUnderstanding" v-show="!explanationOpen" ref="taskPanel" class="path-task-panel" @focusin="rememberAnswerFocus">
                   <p v-if="pos.goal.requiredEvidence === 'code'" role="status">{{ t('path.code.required') }}</p>
                   <p v-if="independent && p.outcome === 'open'">{{ t(round ? 'path.round.independent' : 'path.independent') }}</p>
                   <p v-if="p.phase === 'check' && p.help !== 'none' && !activeAnswer" role="status">{{ t(round ? 'path.round.assisted' : 'path.assisted') }}</p>
-                  <div v-if="p.outcome === 'open' && (writtenReady && !roundWrittenRestricted || p.mode === 'written')" class="path-format" role="group" :aria-label="t('path.answerFormat')">
+                  <div v-if="p.outcome === 'open' && p.selfRating === undefined && (writtenAllowed || p.mode === 'written')" class="path-format" role="group" :aria-label="t('path.answerFormat')">
                     <span>{{ t('path.answerFormat') }}</span>
                     <div class="path-actions">
-                      <button class="btn btn-secondary btn-sm" :aria-pressed="p.mode === 'local'" :disabled="saving"
+                      <button v-if="!explanationOnly" class="btn btn-secondary btn-sm" :aria-pressed="p.mode === 'local'" :disabled="saving"
                         @click="switchMode('local')">{{ t('path.local') }}</button>
-                      <button v-if="writtenReady && !roundWrittenRestricted" class="btn btn-secondary btn-sm" :aria-pressed="p.mode === 'written'" :disabled="saving"
-                        @click="switchMode('written')">{{ t(writtenInput === 'code' ? 'path.writtenCode' : writtenInput === 'formula' ? 'path.writtenFormula' : 'path.written') }}</button>
+                      <button v-if="writtenAllowed" class="btn btn-secondary btn-sm" :aria-pressed="p.mode === 'written'" :disabled="saving"
+                        @click="switchMode('written')">{{ t(writtenInput === 'code' ? 'path.writtenCode' : writtenInput === 'formula' ? 'path.writtenFormula' : writtenReady ? 'path.written' : 'path.self.written') }}</button>
                     </div>
                   </div>
                   <div v-show="p.mode === 'local'" ref="localResponse" class="path-local-response">
@@ -622,12 +657,16 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                       <PathAnswerContent v-else :text="p.prose" :format="writtenInput" />
                     </details>
                     <TaskQuestion v-if="pos.activity.task.kind !== 'cloze'" :card="{front:pos.activity.question,task:pos.activity.task}" interactive format-bold />
-                    <TaskResponse v-if="answer" :key="questionKey" :front="pos.activity.question" :task="pos.activity.task" :model-value="answer"
+                    <PathRecallGate v-if="needsRecall" :key="questionKey" :disabled="saving" @done="saveRecall" />
+                    <p v-if="p.recall !== undefined && p.phase === 'check'" class="path-opening">{{ t('path.recall.yours') }}: {{ p.recall }}</p>
+                    <TaskResponse v-if="answer && !needsRecall" :key="questionKey" :front="pos.activity.question" :task="pos.activity.task" :model-value="answer"
                       :construct-order="p.orderingInput === 'construct'" :disabled="p.mode !== 'local' || saving || p.outcome !== 'open'"
                       :invalid-numeric-gaps="invalidNumericGaps" format-bold @update:model-value="setAnswer" @submit="localCheck" />
                   </div>
                   <div v-if="p.mode === 'written' && pos.activity.written" class="path-written-response">
-                    <template v-if="writtenReady || p.outcome !== 'open'">
+                    <PathSelfRating v-if="p.selfRating !== undefined" :written="pos.activity.written" :answer="p.selfRating" :disabled="saving"
+                      @rate="met => change(row => rateSelf(row, met))" />
+                    <template v-else-if="writtenAllowed || writtenReady || p.outcome !== 'open'">
                       <template v-if="writtenInput === 'formula'">
                         <p :id="formulaPromptId"><MathContent :text="pos.activity.written.question" format-bold /></p>
                         <MathInput :key="questionKey" :model-value="prose" :label="t('path.formulaAnswer')"
@@ -651,7 +690,10 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                         <button v-if="!validCode && !codePracticeOnly" class="btn btn-secondary" :disabled="saving || waiting || validationBusy" @click="validateCode">{{ t(validationBusy ? 'path.waiting' : 'path.code.validate') }}</button>
                         <p v-else-if="validCode" role="status">{{ t('path.code.validated') }}</p>
                       </template>
-                      <small>{{ t(writtenInput === 'code' ? 'path.aiConsentCode' : 'path.aiConsent') }}</small>
+                      <small v-if="writtenReady">{{ t(writtenInput === 'code' ? 'path.aiConsentCode' : 'path.aiConsent') }}</small>
+                      <div v-if="selfRatable && p.outcome === 'open'" class="path-actions">
+                        <button class="btn" :class="writtenReady ? 'btn-secondary' : 'btn-primary'" type="button" :disabled="saving || waiting || !prose.trim()" @click="change(startSelfRating)">{{ t('path.self.start') }}</button>
+                      </div>
                       <p v-if="pos.activity.written.practiceOnly || p.practiceOnly.includes(pos.activity.id)">{{ t('path.unreliable') }}</p>
                     </template>
                     <p v-else role="status">{{ t(aiReadiness === 'checking' ? 'path.aiChecking' : 'path.aiUnavailable') }}</p>
@@ -666,9 +708,9 @@ watch([key, () => pos.value?.goal?.id, () => p.value?.phase, revealed, showPass,
                   <div v-else-if="p.feedback" ref="resultBox" class="path-feedback" role="status" tabindex="-1"><MathContent :text="p.feedback" format-bold /></div>
                   <p v-if="notice" class="path-notice" role="status">{{ notice }}</p>
                   <div v-if="p.outcome === 'open'" class="path-response-actions">
-                    <button v-if="p.mode === 'local' || writtenReady" class="btn btn-primary" :disabled="saving || waiting || validationBusy || (p.mode === 'written' && (!prose.trim() || writtenInput === 'code' && !validCode && !codePracticeOnly))" @click="p.mode === 'local' ? localCheck() : writtenCheck()">{{ waiting ? t('path.waiting') : t(writtenInput === 'code' && p.mode === 'written' ? 'path.code.submit' : 'path.submit') }}</button>
+                    <button v-if="p.mode === 'local' && !needsRecall || p.mode === 'written' && writtenReady && p.selfRating === undefined" class="btn btn-primary" :disabled="saving || waiting || validationBusy || (p.mode === 'written' && (!prose.trim() || writtenInput === 'code' && !validCode && !codePracticeOnly))" @click="p.mode === 'local' ? localCheck() : writtenCheck()">{{ waiting ? t('path.waiting') : t(writtenInput === 'code' && p.mode === 'written' ? 'path.code.submit' : 'path.submit') }}</button>
                   </div>
-                    <div class="path-actions path-help" role="group" :aria-label="t('path.help')">
+                    <div v-if="p.selfRating === undefined" class="path-actions path-help" role="group" :aria-label="t('path.help')">
                       <button v-if="p.outcome === 'open' && p.phase === 'practice' && activeAnswer" class="btn btn-secondary btn-sm" :disabled="saving"
                         @click="backToTask">{{ t('path.feedback.revise') }}</button>
                       <button v-if="p.outcome === 'open'" class="btn btn-quiet btn-sm" :disabled="saving" @click="useHelp('hint')">{{ t('path.hint') }}</button>

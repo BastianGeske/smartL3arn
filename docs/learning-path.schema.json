@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "smartL3arn learning path v1/v2",
+  "title": "smartL3arn learning path v1/v2/v3",
   "oneOf": [
     {
       "$ref": "#/definitions/content"
@@ -28,7 +28,8 @@
         "schemaVersion": {
           "enum": [
             1,
-            2
+            2,
+            3
           ]
         },
         "id": {
@@ -166,6 +167,129 @@
                                 "required": [
                                   "coding"
                                 ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "schemaVersion": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "chapters": {
+                "items": {
+                  "properties": {
+                    "objectives": {
+                      "items": {
+                        "properties": {
+                          "checks": {
+                            "items": {
+                              "properties": {
+                                "task": {
+                                  "not": {
+                                    "properties": {
+                                      "kind": {
+                                        "enum": [
+                                          "single_choice",
+                                          "multiple_choice",
+                                          "true_false",
+                                          "matching"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "reviewChecks": {
+                            "items": {
+                              "properties": {
+                                "task": {
+                                  "not": {
+                                    "properties": {
+                                      "kind": {
+                                        "enum": [
+                                          "single_choice",
+                                          "multiple_choice",
+                                          "true_false",
+                                          "matching"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "chapters": {
+                "items": {
+                  "properties": {
+                    "objectives": {
+                      "items": {
+                        "properties": {
+                          "checks": {
+                            "items": {
+                              "properties": {
+                                "task": {
+                                  "not": {
+                                    "properties": {
+                                      "kind": {
+                                        "const": "long_text"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "reviewChecks": {
+                            "items": {
+                              "properties": {
+                                "task": {
+                                  "not": {
+                                    "properties": {
+                                      "kind": {
+                                        "const": "long_text"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ]
+                                  }
+                                }
                               }
                             }
                           }
@@ -409,6 +533,29 @@
             },
             "coding": {
               "$ref": "#/definitions/coding"
+            },
+            "given": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "steps"
+              ],
+              "properties": {
+                "steps": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "pattern": "\\S"
+                  }
+                },
+                "flawed": {
+                  "type": "boolean"
+                }
+              }
             }
           },
           "allOf": [
@@ -462,16 +609,38 @@
                 "pattern": "\\S"
               },
               "task": {
-                "allOf": [
+                "anyOf": [
                   {
-                    "$ref": "#/definitions/localTask"
+                    "allOf": [
+                      {
+                        "$ref": "#/definitions/localTask"
+                      },
+                      {
+                        "not": {
+                          "properties": {
+                            "kind": {
+                              "const": "true_false"
+                            }
+                          }
+                        }
+                      }
+                    ]
                   },
                   {
-                    "not": {
-                      "properties": {
-                        "kind": {
-                          "const": "true_false"
-                        }
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "long_text"
+                      },
+                      "explanation": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000,
+                        "pattern": "\\S"
                       }
                     }
                   }
@@ -515,6 +684,45 @@
                     "coding",
                     "written"
                   ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "task": {
+                      "properties": {
+                        "kind": {
+                          "const": "long_text"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "task"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "written"
+                  ],
+                  "properties": {
+                    "written": {
+                      "properties": {
+                        "input": {
+                          "enum": [
+                            "text",
+                            "formula"
+                          ]
+                        },
+                        "practiceOnly": {
+                          "const": false
+                        }
+                      }
+                    }
+                  }
                 }
               }
             ]
@@ -563,6 +771,67 @@
           "minLength": 1,
           "maxLength": 80,
           "pattern": "\\S"
+        },
+        "exampleSteps": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "why"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "question",
+            "answer"
+          ],
+          "properties": {
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "\\S"
+            },
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "\\S"
+            }
+          }
+        },
+        "keyPoints": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400,
+            "pattern": "\\S"
+          }
         }
       }
     },
@@ -610,17 +879,55 @@
                       "maxLength": 2048,
                       "pattern": "\\S"
                     },
-                    "decimals": { "type": "integer", "minimum": 0, "maximum": 15 },
-                    "significant": { "type": "integer", "minimum": 1, "maximum": 15 }
+                    "decimals": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 15
+                    },
+                    "significant": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 15
+                    }
                   },
                   "not": {
                     "anyOf": [
-                      { "required": ["tolerance", "relativeTolerance"] },
-                      { "required": ["tolerance", "decimals"] },
-                      { "required": ["tolerance", "significant"] },
-                      { "required": ["relativeTolerance", "decimals"] },
-                      { "required": ["relativeTolerance", "significant"] },
-                      { "required": ["decimals", "significant"] }
+                      {
+                        "required": [
+                          "tolerance",
+                          "relativeTolerance"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "tolerance",
+                          "decimals"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "tolerance",
+                          "significant"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "relativeTolerance",
+                          "decimals"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "relativeTolerance",
+                          "significant"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "decimals",
+                          "significant"
+                        ]
+                      }
                     ]
                   }
                 },

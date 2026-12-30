@@ -38,7 +38,7 @@ it('retains failed rounds and first practice answers after revision, relearning 
   expect(normalizePaths([row])[0]!.progress.attempts![0]).toEqual(first)
   expect(normalizePaths([row])[0]!.progress.roundHistory).toEqual(row.progress.roundHistory)
 })
-it('does not confirm same-day relearning, but confirms a first independent delayed review', () => {
+it('does not confirm same-day relearning, and confirms retention after two independent later days', () => {
   const row = passed()
   // Force an early review to exercise the policy even if a legacy backup says it is due today.
   row.progress.reviews![0]!.dueDate = '2026-11-22'
@@ -52,7 +52,13 @@ it('does not confirm same-day relearning, but confirms a first independent delay
   const task = activity.task
   if (task.kind !== 'calculation' || task.answer.kind !== 'number') throw new Error('Expected calculation')
   row.progress = gradeReview(row, { kind: 'text', value: task.answer.value }, false, '2026-11-23')
-  expect(row.progress.reviews![0]).toMatchObject({ retention: 'confirmed', confirmedOn: '2026-11-23' })
+  expect(row.progress.reviews![0]).toMatchObject({ retention: 'reinforce', successes: 1 })
+  row.progress = nextReview(row, false, '2026-11-23')
+  row.progress = startReview(row, '2026-12-20')
+  const later = reviewPosition(row).activity!.task
+  if (later.kind !== 'calculation' || later.answer.kind !== 'number') throw new Error('Expected calculation')
+  row.progress = gradeReview(row, { kind: 'text', value: later.answer.value }, false, '2026-12-20')
+  expect(row.progress.reviews![0]).toMatchObject({ retention: 'confirmed', confirmedOn: '2026-12-20', successes: 2 })
 })
 it.each(['before', 'paused'] as const)('tracks rereading %s starting a review and survives reload', when => {
   const row = passed()
@@ -88,7 +94,7 @@ it('prioritises a fresh case from a failed skill group and clears the gap only a
   expect(row.progress.reviewSession!.activityId).toBe('k6')
   row.progress = gradeReview(row, { kind: 'text', value: '25' }, false, '2026-11-23')
   expect(row.progress.gaps).toEqual([])
-  expect(normalizePaths([row])[0]!.progress.reviews![0]!.retention).toBe('confirmed')
+  expect(normalizePaths([row])[0]!.progress.reviews![0]!.successes).toBe(1)
 })
 it('does not inflate stability after a confirmed objective is reread and answered correctly', () => {
   const row = passed()

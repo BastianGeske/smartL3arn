@@ -1,6 +1,7 @@
 import { contactedToday, recordAttempt, recordContact } from './pathEvidence'
-import { localPathResult } from './pathFeedback'
-import type { Objective, ObjectiveReview, PathAnswerResult, Progress, SavedPath } from '../../shared/learning-paths.mjs'
+import { localPathResult, selfRated } from './pathFeedback'
+import { explanationTask } from '../../shared/learning-paths.mjs'
+import type { Objective, ObjectiveReview, PathAnswerResult, Progress, ReviewSession, SavedPath } from '../../shared/learning-paths.mjs'
 import { parseNumeric } from '../../shared/tasks.mjs'
 import { daysBetweenIsoDates, todayStr } from './dates'
 import { scheduleCard } from './scheduling/fsrs'
@@ -29,6 +30,18 @@ export function reviewPosition(row: SavedPath) {
   return { session, goal, activity }
 }
 
+/** "Retained" needs independent successes on two separate later days; older confirmations stay. */
+const REQUIRED_SUCCESSES = 2
+function retentionAfter(record: ObjectiveReview, eligible: boolean, today: string): Partial<ObjectiveReview> {
+  if (!eligible) return {}
+  const successes = (record.successes ?? 0) + 1
+  return { successes, ...(successes >= REQUIRED_SUCCESSES && { retention: 'confirmed', confirmedOn: today }) }
+}
+
+function withoutRating({ selfRating: _done, ...session }: ReviewSession): ReviewSession {
+  return session
+}
+
 function replaceRecord(progress: Progress, record: ObjectiveReview) {
   return [...(progress.reviews ?? []).filter(r => r.objectiveId !== record.objectiveId), record]
 }
@@ -40,6 +53,12 @@ export function revisitCompleted(row: SavedPath, objectiveId: string, checkId?: 
   let next = recordContact(progress, objectiveId, checkId ? 'practice' : 'lesson', today)
   if (session?.queue[0] === objectiveId && session.outcome === 'open' && !session.assisted) {
     next = { ...next, reviewSession: { ...session, assisted: true } }
+  }
+  const test = progress.chapterTest
+  if (test?.queue[0] === objectiveId) {
+    if (!test.result && !test.assisted) next = { ...next, chapterTest: { ...test, assisted: true } }
+  } else if (test?.queue.includes(objectiveId) && !test.consulted?.includes(objectiveId)) {
+    next = { ...next, chapterTest: { ...test, consulted: [...(test.consulted ?? []), objectiveId] } }
   }
   const goal = row.content.chapters.flatMap(c => c.objectives).find(g => g.id === objectiveId)
   if (!checkId || !goal?.checks.some(check => check.id === checkId)) return next
@@ -113,17 +132,30 @@ export function reviewAnswerError(task: TaskDefinition, value: StudyResponse) {
   return null
 }
 
-export function gradeReview(row: SavedPath, value: StudyResponse, reveal = false, today = todayStr()): Progress {
+export function startReviewRating(row: SavedPath): Progress {
+  const { session, activity } = reviewPosition(row)
+  if (!session || session.outcome !== 'open' || session.selfRating !== undefined || !activity || !explanationTask(activity.task)
+    || session.draft.kind !== 'text' || !session.draft.value.trim()) return row.progress
+  return { ...row.progress, reviewSession: { ...session, selfRating: session.draft.value } }
+}
+
+export function gradeReview(row: SavedPath, value: StudyResponse, reveal = false, today = todayStr(), met?: string[]): Progress {
   const { session, goal, activity } = reviewPosition(row)
   const p = row.progress
-  if (!session || session.outcome !== 'open' || !activity || !goal || (!reveal && reviewAnswerError(activity.task, value))) return p
-  const correct = !reveal && evaluateResponse(activity, value)?.verdict === 'correct'
+  const explanation = !!activity && explanationTask(activity.task)
+  const rating = explanation && !reveal
+  if (!session || session.outcome !== 'open' || !activity || !goal || (rating ? session.selfRating === undefined || !met : !reveal && reviewAnswerError(activity.task, value))) return p
+  const correct = !reveal && (rating ? selfRated(activity, session.selfRating!, met!, false).verdict === 'correct'
+    : evaluateResponse(activity, value)?.verdict === 'correct')
   const assisted = reveal || session.assisted || contactedToday(p, goal.id, today)
   const record = p.reviews!.find(r => r.objectiveId === goal.id)!
   const eligible = goal.requiredEvidence !== 'code' && correct && !assisted && !!record.learnedOn && record.learnedOn < today
     && (!record.lastReview || record.lastReview < today)
-  const attempt = recordAttempt(p, goal, activity, localPathResult(activity, value, assisted, reveal), 'review', today, eligible && !session.retry)
-  const updated: Progress = { ...recordContact(attempt, goal.id, reveal ? 'solution' : 'feedback', today), reviewSession: { ...session, draft: value, assisted, outcome: correct ? 'correct' : 'incorrect',
+  const result = rating ? selfRated(activity, session.selfRating!, met!, assisted)
+    : explanation ? { activityId: activity.id, verdict: 'revealed' as const, assisted: true, prose: session.draft.kind === 'text' ? session.draft.value : '' }
+    : localPathResult(activity, value, assisted, reveal)
+  const attempt = recordAttempt(p, goal, activity, result, 'review', today, eligible && !session.retry)
+  const updated: Progress = { ...recordContact(attempt, goal.id, reveal ? 'solution' : 'feedback', today), reviewSession: { ...withoutRating(session), draft: value, assisted, outcome: correct ? 'correct' : 'incorrect',
     ...(reveal && { revealed: true as const }) } }
   if (session.retry) return updated
   const previous = record.lastReview ?? record.learnedOn
@@ -131,7 +163,8 @@ export function gradeReview(row: SavedPath, value: StudyResponse, reveal = false
   updated.reviews = replaceRecord(p, { ...record, dueDate, lastReview,
     stability: assisted && record.stability ? Math.min(record.stability, stability) : stability, difficulty, repetitions,
     ...(!record.learnedOn && { learnedOn: today }),
-    ...(eligible ? { retention: 'confirmed' as const, confirmedOn: today } : !correct || assisted ? { retention: 'reinforce' as const } : {}),
+    ...retentionAfter(record, eligible, today),
+    ...((!correct || assisted) && { retention: 'reinforce' as const, successes: 0 }),
     ...(previous && { gapDays: Math.max(0, daysBetweenIsoDates(previous, today)) }),
     lastCase: session.caseType, lastResult: assisted ? 'assisted' : correct ? 'independent' : 'missed' })
   return updated
@@ -150,7 +183,8 @@ export function gradeCodingReview(row: SavedPath, result: PathAnswerResult, toda
   const scheduled = scheduleCard(record, eligible ? 2 : 0, today)
   updated.reviews = replaceRecord(updated, { ...record, dueDate: scheduled.dueDate, lastReview: scheduled.lastReview,
     stability: scheduled.stability, difficulty: scheduled.difficulty, repetitions: scheduled.repetitions,
-    ...(!record.learnedOn && { learnedOn: today }), retention: eligible ? 'confirmed' : 'reinforce',
-    ...(eligible && { confirmedOn: today }), lastCase: session.caseType, lastResult: reviewAssisted ? 'assisted' : correct ? 'independent' : 'missed' })
+    ...(!record.learnedOn && { learnedOn: today }),
+    ...(eligible ? retentionAfter(record, eligible, today) : { retention: 'reinforce' as const, ...((!correct || reviewAssisted) && { successes: 0 }) }),
+    lastCase: session.caseType, lastResult: reviewAssisted ? 'assisted' : correct ? 'independent' : 'missed' })
   return updated
 }

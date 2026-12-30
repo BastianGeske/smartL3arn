@@ -16,10 +16,10 @@ import { defaultCover } from '../domain/deckCovers'
 import { isDeckCoverId, type DeckCoverId } from '../../shared/deck-covers.mjs'
 import { planJsonSupplement, supplementSource, SupplementError } from '../domain/jsonSupplement'
 
-const contentFingerprint = (content: SavedPath['content']) => JSON.stringify({ ...content, schemaVersion: 2 })
+const contentFingerprint = (content: SavedPath['content']) => JSON.stringify({ ...content, schemaVersion: Math.max(2, content.schemaVersion) })
 function savedFingerprint(row: SavedPath) {
   const normalized = normalizePaths([row])[0]!
-  return JSON.stringify({ ...normalized, content: { ...normalized.content, schemaVersion: 2 } })
+  return JSON.stringify({ ...normalized, content: { ...normalized.content, schemaVersion: Math.max(2, normalized.content.schemaVersion) } })
 }
 
 export const useLibraryStore = defineStore('library', () => {

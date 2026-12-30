@@ -93,6 +93,7 @@ describe('learning path rounds', () => {
   it('returns to instruction after a failed round without erasing exposure or other objectives', () => {
     const row = openRound(3)
     row.content.chapters.push(normalizePath(legacy).chapters[0]!)
+    row.progress.completedChapters = [row.content.chapters[0]!.id] // the chapter gate is covered in pathChapters.test.ts
     row.progress = switchObjective(row, 'anteil')
     row.progress = advance(row)
     row.progress = gradeLocal(row, { kind: 'text', value: '6' })

@@ -1,0 +1,479 @@
+{
+  "format": "smartL3arn.learningPath",
+  "schemaVersion": 3,
+  "id": "prozentrechnung-aktiv",
+  "version": 1,
+  "title": "Prozentrechnung: aktiv lernen",
+  "chapters": [
+    {
+      "id": "grundwert",
+      "title": "Den Anteil berechnen",
+      "objectives": [
+        {
+          "id": "anteil",
+          "goal": "Den Prozentwert aus Grundwert und Prozentsatz berechnen.",
+          "evidence": "Ein neuer Grundwert lässt sich mit dem angegebenen Anteil multiplizieren.",
+          "source": "Beispielmaterial · Anteil vom Ganzen: W = G × p / 100.",
+          "explanation": "Der Grundwert bezeichnet das Ganze. Er ist die Menge, auf die sich der Anteil bezieht.\n\nEin Prozent ist ein Hundertstel des Grundwerts. Multipliziere den Grundwert mit dem Prozentsatz und teile durch 100.",
+          "example": "Eine Kiste enthält 120 Äpfel. 15 % sind grün. 10 % entsprechen 12 Äpfeln und 5 % weiteren 6. Zusammen sind das 18 grüne Äpfel.",
+          "practice": {
+            "id": "a-uebung",
+            "question": "40 Personen sind im Chor. 10 % sind 4 Personen, 5 % sind 2 Personen. Wie viele singen im Bass, wenn ihr Anteil 15 % beträgt?",
+            "task": {
+              "kind": "calculation",
+              "answer": {
+                "kind": "number",
+                "value": "6"
+              }
+            },
+            "hint": "Bestimme zuerst 10 % und dann 5 % von 40.",
+            "solution": "4 + 2 = 6 Personen.",
+            "feedback": "15 ist ein Prozentsatz. Rechne ihn in einen Anteil von 40 um.",
+            "given": {
+              "steps": [
+                "Der Grundwert sind die 40 Personen im Chor."
+              ]
+            }
+          },
+          "checks": [
+            {
+              "id": "a-check1",
+              "question": "In einem Regal stehen 75 Bücher. Wie viele Bücher entsprechen 20 %?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "15"
+                }
+              },
+              "hint": "Ein Fünftel entspricht 20 %.",
+              "solution": "75 × 20 / 100 = 15 Bücher.",
+              "feedback": "Setze die Gesamtzahl der Bücher als Grundwert ein."
+            },
+            {
+              "id": "a-check2",
+              "question": "Eine Fahrt ist 180 km lang. Wie viele Kilometer sind 15 % der Strecke?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "27"
+                }
+              },
+              "hint": "10 % und 5 % der Strecke ergeben zusammen 15 %.",
+              "solution": "180 × 0,15 = 27 km.",
+              "feedback": "Gesucht ist die Teilstrecke in Kilometern. Multipliziere den Anteil mit der gesamten Strecke."
+            },
+            {
+              "id": "a-check3",
+              "question": "Ein Tank fasst 90 Liter und ist zu 30 % gefüllt. Wie viele Liter sind darin?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "27"
+                }
+              },
+              "hint": "Bestimme zuerst 1 % oder 10 % des Grundwerts.",
+              "solution": "90 × 30 / 100 = 27.",
+              "feedback": "Prüfe, welche Zahl das Ganze ist."
+            },
+            {
+              "id": "a-check4",
+              "question": "Von 250 Losen gewinnen 12 %. Wie viele Lose gewinnen?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "30"
+                }
+              },
+              "hint": "Bestimme zuerst 1 % oder 10 % des Grundwerts.",
+              "solution": "250 × 12 / 100 = 30.",
+              "feedback": "Prüfe, welche Zahl das Ganze ist."
+            },
+            {
+              "id": "a-check5",
+              "question": "Ein Kurs hat 40 Plätze, 85 % sind belegt. Wie viele Plätze sind belegt?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "34"
+                }
+              },
+              "hint": "Bestimme zuerst 1 % oder 10 % des Grundwerts.",
+              "solution": "40 × 85 / 100 = 34.",
+              "feedback": "Prüfe, welche Zahl das Ganze ist."
+            }
+          ],
+          "opening": {
+            "question": "Was bedeutet ein Prozent einer Menge?",
+            "answer": "Ein Prozent ist ein Hundertstel der Menge."
+          },
+          "reviewChecks": [
+            {
+              "id": "anteil-review",
+              "question": "Von 80 Litern Saft sollen 35 % abgefüllt werden. Es sind bereits 20 Liter in Flaschen. Wie viele Liter fehlen noch?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "8"
+                }
+              },
+              "hint": "Berechne zuerst die gesamte Zielmenge.",
+              "solution": "35 % von 80 Litern sind 28 Liter. Es fehlen 28 − 20 = 8 Liter.",
+              "feedback": "Die 20 Liter zählen schon zur Zielmenge."
+            }
+          ],
+          "checkpoint": {
+            "question": "Was bedeutet der Begriff Grundwert?",
+            "answer": "Der Grundwert ist das Ganze, auf das sich der Anteil bezieht."
+          },
+          "exampleSteps": [
+            {
+              "text": "Grundwert bestimmen: 120 Äpfel.",
+              "why": "Der Anteil bezieht sich auf alle Äpfel in der Kiste."
+            },
+            {
+              "text": "10 % sind 12 Äpfel, 5 % sind 6 Äpfel.",
+              "why": "10 % ist ein Zehntel, 5 % die Hälfte davon."
+            },
+            {
+              "text": "Zusammen sind 15 % also 18 Äpfel.",
+              "why": "Anteile desselben Grundwerts darf man addieren."
+            }
+          ],
+          "practiceExtras": [
+            {
+              "id": "a-u2",
+              "question": "Ein Verein hat 60 Mitglieder. 25 % spielen Tennis. Wie viele sind das?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "15"
+                }
+              },
+              "hint": "Bestimme zuerst 1 % oder 10 % des Grundwerts.",
+              "solution": "60 × 25 / 100 = 15.",
+              "feedback": "Prüfe, welche Zahl das Ganze ist.",
+              "given": {
+                "steps": [
+                  "Grundwert: 60 Mitglieder."
+                ]
+              }
+            },
+            {
+              "id": "a-u3",
+              "question": "Von 200 Seiten sind 35 % gelesen. Wie viele Seiten sind das?",
+              "task": {
+                "kind": "calculation",
+                "answer": {
+                  "kind": "number",
+                  "value": "70"
+                }
+              },
+              "hint": "Bestimme zuerst 1 % oder 10 % des Grundwerts.",
+              "solution": "200 × 35 / 100 = 70.",
+              "feedback": "Prüfe, welche Zahl das Ganze ist."
+            }
+          ],
+          "selfCheckSize": 3,
+          "keyPoints": [
+            "Der Grundwert ist das Ganze, auf das sich der Prozentsatz bezieht.",
+            "Ein Prozent ist ein Hundertstel des Grundwerts."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bezugswechsel",
+      "title": "Wenn der Grundwert wechselt",
+      "objectives": [
+        {
+          "id": "wechsel",
+          "goal": "Bei einer Änderung den passenden Grundwert wählen und die prozentuale Änderung berechnen.",
+          "evidence": "Aus Ausgangs- und Endwert die Bezugsgröße und den richtigen Prozentsatz angeben.",
+          "source": "Beispielmaterial · Relative Änderung: Differenz geteilt durch Ausgangswert.",
+          "explanation": "Bei einer Preisänderung ist der Preis vor diesem Schritt der Grundwert.\n\nÄndert sich der Preis erneut, bestimmt dieser neue Ausgangswert den Prozentsatz.",
+          "example": "Ein Preis fällt von 80 € auf 60 €. Der Rückgang beträgt 20 / 80 = 25 %. Steigt er wieder von 60 € auf 80 €, beträgt der Anstieg 20 / 60 = 1/3, also 33⅓ %. Beide Beträge sind gleich groß. Ihre Bezugsgrößen unterscheiden sich.",
+          "practice": {
+            "id": "w-uebung",
+            "question": "Ein Preis steigt von 50 auf 60. Der Grundwert beträgt {{basis}}. Der Zuwachs beträgt {{prozent}} % (Brüche sind möglich).",
+            "task": {
+              "kind": "cloze",
+              "gaps": [
+                {
+                  "id": "basis",
+                  "kind": "number",
+                  "answer": "50"
+                },
+                {
+                  "id": "prozent",
+                  "kind": "number",
+                  "answer": "20"
+                }
+              ]
+            },
+            "hint": "Welche Größe lag unmittelbar vor dem Anstieg vor?",
+            "solution": "10 / 50 × 100 = 20 %. Der Preis vor dem Anstieg betrug 50 €.",
+            "feedback": "Prüfe den Nenner. Teile die Differenz durch den Wert unmittelbar vor der Änderung und multipliziere mit 100."
+          },
+          "checks": [
+            {
+              "id": "w-check1",
+              "question": "Die Teilnehmerzahl steigt von 80 auf 100. Der Grundwert beträgt {{basis}}. Der Zuwachs beträgt {{prozent}} % (Brüche sind möglich).",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "80"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "25"
+                  }
+                ]
+              },
+              "solution": "20 / 80 × 100 = 25 %. Vor dem Anstieg waren es 80 Personen.",
+              "feedback": "Prüfe den Nenner. Teile die Differenz durch den Wert unmittelbar vor der Änderung und multipliziere mit 100.",
+              "written": {
+                "question": "Die Teilnehmerzahl steigt von 80 auf 100. Wie groß ist der prozentuale Zuwachs? Begründe deine Bezugsgröße.",
+                "reference": "20 / 80 × 100 = 25 %. Vor dem Anstieg waren es 80 Personen.",
+                "criteria": [
+                  {
+                    "id": "bezug",
+                    "description": "Der Wert vor dem Anstieg dient als Bezugsgröße."
+                  },
+                  {
+                    "id": "rechnung",
+                    "description": "Der prozentuale Zuwachs ist richtig bestimmt."
+                  }
+                ],
+                "paraphrase": "Am Anfang waren es 80. Darauf beziehe ich die Differenz. Das sind 25 Prozent.",
+                "partial": "Ich verwende 80 als Ausgangswert.",
+                "misconception": "Ich teile die Differenz durch 100, weil der Endwert die neue Gesamtmenge ist."
+              },
+              "hint": "Welche Größe lag unmittelbar vor dem Anstieg vor?"
+            },
+            {
+              "id": "w-check2",
+              "question": "Ein Fahrpreis steigt von 30 auf 42. Der Grundwert beträgt {{basis}}. Der Zuwachs beträgt {{prozent}} % (Brüche sind möglich).",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "30"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "40"
+                  }
+                ]
+              },
+              "solution": "12 / 30 × 100 = 40 %. Der Ausgangspreis betrug 30 €.",
+              "feedback": "Prüfe den Nenner. Teile die Differenz durch den Wert unmittelbar vor der Änderung und multipliziere mit 100.",
+              "written": {
+                "question": "Ein Fahrpreis steigt von 30 auf 42. Wie groß ist der prozentuale Zuwachs? Begründe deine Bezugsgröße.",
+                "reference": "12 / 30 × 100 = 40 %. Der Ausgangspreis betrug 30 €.",
+                "criteria": [
+                  {
+                    "id": "bezug",
+                    "description": "Der Wert vor dem Anstieg dient als Bezugsgröße."
+                  },
+                  {
+                    "id": "rechnung",
+                    "description": "Der prozentuale Zuwachs ist richtig bestimmt."
+                  }
+                ],
+                "paraphrase": "Am Anfang waren es 30. Darauf beziehe ich die Differenz. Das sind 40 Prozent.",
+                "partial": "Ich verwende 30 als Ausgangswert.",
+                "misconception": "Ich teile die Differenz durch 42, weil der Endwert die neue Gesamtmenge ist."
+              },
+              "hint": "Welche Größe lag unmittelbar vor dem Anstieg vor?"
+            },
+            {
+              "id": "w-erklaeren",
+              "question": "Erkläre, warum derselbe Eurobetrag beim Senken und Erhöhen verschiedene Prozentsätze ergibt.",
+              "task": {
+                "kind": "long_text"
+              },
+              "hint": "Vergleiche die beiden Ausgangswerte.",
+              "solution": "Der Prozentsatz bezieht sich auf den Wert vor dem jeweiligen Schritt. Nach dem Senken ist dieser kleiner, also ist derselbe Betrag ein größerer Anteil.",
+              "feedback": "Nenne für beide Schritte den Grundwert.",
+              "written": {
+                "question": "Ein Preis fällt von 50 € auf 40 € und steigt wieder auf 50 €. Warum sind die beiden Prozentsätze verschieden?",
+                "reference": "Beim Senken ist 50 € der Grundwert (20 %), beim Erhöhen 40 € (25 %). Derselbe Betrag ist von einem kleineren Grundwert ein größerer Anteil.",
+                "criteria": [
+                  {
+                    "id": "grundwerte",
+                    "description": "Nennt für jeden Schritt den richtigen Grundwert."
+                  },
+                  {
+                    "id": "anteil",
+                    "description": "Begründet, warum derselbe Betrag vom kleineren Wert ein größerer Anteil ist."
+                  }
+                ],
+                "paraphrase": "Erst rechne ich von 50, danach von 40. Zehn Euro sind von 40 mehr Anteil als von 50.",
+                "partial": "Die Grundwerte sind verschieden.",
+                "misconception": "Die Prozentsätze sind gleich, weil es beide Male 10 Euro sind."
+              }
+            },
+            {
+              "id": "w-check3",
+              "question": "Eine Miete steigt von 400 auf 460. Der Grundwert beträgt {{basis}}. Die Änderung beträgt {{prozent}} %.",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "400"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "15"
+                  }
+                ]
+              },
+              "hint": "Welcher Wert lag vor der Änderung vor?",
+              "solution": "60 / 400 = 15 %.",
+              "feedback": "Teile die Differenz durch den Wert vor der Änderung."
+            },
+            {
+              "id": "w-check4",
+              "question": "Ein Bestand sinkt von 150 auf 120. Der Grundwert beträgt {{basis}}. Die Änderung beträgt {{prozent}} %.",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "150"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "20"
+                  }
+                ]
+              },
+              "hint": "Welcher Wert lag vor der Änderung vor?",
+              "solution": "30 / 150 = 20 %.",
+              "feedback": "Teile die Differenz durch den Wert vor der Änderung."
+            }
+          ],
+          "opening": {
+            "question": "Ein Preis sinkt und steigt danach um denselben Eurobetrag. Sind die Prozentsätze gleich groß?",
+            "answer": "Die Beträge beziehen sich auf unterschiedliche Ausgangspreise. Der Anstieg startet beim niedrigeren Preis."
+          },
+          "reviewChecks": [
+            {
+              "id": "wechsel-review",
+              "question": "In einem Bericht stehen 250 Watt für heute und „50 Watt mehr als gestern“. Die Redaktion meldet einen Anstieg von 20 %. Prüfe die Meldung: Der gestrige Ausgangswert war {{basis}} Watt, der tatsächliche Anstieg beträgt {{prozent}} %.",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "200"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "25"
+                  }
+                ]
+              },
+              "hint": "Rekonstruiere zuerst den Wert vor der Änderung.",
+              "solution": "Gestern waren es 250 − 50 = 200 Watt. Daher beträgt der Anstieg 50 / 200 × 100 = 25 %. Die Meldung hat durch den heutigen Wert geteilt.",
+              "feedback": "Der Bericht nennt den heutigen Endwert. Ziehe den Zuwachs ab, bevor du die Prozentänderung berechnest."
+            }
+          ],
+          "practiceExtras": [
+            {
+              "id": "w-u2",
+              "question": "Ein Ticket fällt von 40 auf 30. Der Grundwert beträgt {{basis}}. Die Änderung beträgt {{prozent}} %.",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "40"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "25"
+                  }
+                ]
+              },
+              "hint": "Welcher Wert lag vor der Änderung vor?",
+              "solution": "10 / 40 = 25 %.",
+              "feedback": "Teile die Differenz durch den Wert vor der Änderung."
+            },
+            {
+              "id": "w-u3",
+              "question": "Ein Gewicht steigt von 20 auf 25. Finde den Fehler im gezeigten Rechenweg und korrigiere ihn. Der Grundwert beträgt {{basis}}. Die Änderung beträgt {{prozent}} %.",
+              "task": {
+                "kind": "cloze",
+                "gaps": [
+                  {
+                    "id": "basis",
+                    "kind": "number",
+                    "answer": "20"
+                  },
+                  {
+                    "id": "prozent",
+                    "kind": "number",
+                    "answer": "25"
+                  }
+                ]
+              },
+              "hint": "Welcher Wert lag vor der Änderung vor?",
+              "solution": "Grundwert ist 20: 5 / 20 = 25 %.",
+              "feedback": "Teile die Differenz durch den Wert vor der Änderung.",
+              "given": {
+                "steps": [
+                  "Differenz: 25 − 20 = 5.",
+                  "Anteil: 5 / 25 = 20 %."
+                ],
+                "flawed": true
+              }
+            }
+          ],
+          "selfCheckSize": 3,
+          "keyPoints": [
+            "Grundwert ist der Wert vor der jeweiligen Änderung.",
+            "Derselbe Betrag ergibt bei anderem Grundwert einen anderen Prozentsatz."
+          ]
+        }
+      ]
+    }
+  ],
+  "reviewCards": [
+    {
+      "id": "wieder-anteil",
+      "objectiveId": "anteil",
+      "front": "Wie berechnest du 18 % von 250?",
+      "back": "250 × 18 / 100 = 45."
+    },
+    {
+      "id": "wieder-wechsel",
+      "objectiveId": "wechsel",
+      "front": "Ein Preis fällt von 100 € auf 80 €. Wie hoch ist der prozentuale Anstieg zurück auf 100 €?",
+      "back": "20 / 80 × 100 = 25 %. Der Grundwert für den Anstieg ist 80 €."
+    }
+  ]
+}

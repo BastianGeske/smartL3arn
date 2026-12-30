@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
-import type { Chapter, ObjectiveReview, Progress } from '../../shared/learning-paths.mjs'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
+import type { Chapter, ObjectiveReview, Progress, SavedPath } from '../../shared/learning-paths.mjs'
 import { formatDateLabel } from '../domain/dates'
 import { useI18n } from '../i18n'
 import AppIcon from './AppIcon.vue'
 import { codingEvidence } from '../domain/codingProgress'
+import { lockedObjective } from '../domain/pathChapters'
 
 const props = defineProps<{
   compact?: boolean
@@ -19,6 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [id: string] }>()
 const { t } = useI18n()
 const title = useId()
+const locked = computed(() => new Set(props.chapters.flatMap(c => c.objectives).map(g => g.id).filter(id =>
+  lockedObjective({ content: { chapters: props.chapters } as SavedPath['content'], progress: props.progress }, id))))
 const desktop = ref(false), dialogOpen = ref(false)
 const list = ref<HTMLElement>()
 const picker = ref<HTMLElement>(), trigger = ref<HTMLButtonElement>(), closeButton = ref<HTMLButtonElement>()
@@ -95,12 +98,12 @@ defineExpose({ close })
           <summary>{{ chapter.title }}</summary>
           <ul>
             <li v-for="goal in chapter.objectives" :key="goal.id">
-              <button type="button" class="path-topic" :aria-current="selected === goal.id ? 'location' : undefined" :disabled="busy"
+              <button type="button" class="path-topic" :aria-current="selected === goal.id ? 'location' : undefined" :disabled="busy || locked.has(goal.id)"
                 :data-objective="goal.id" @click="emit('select', goal.id)">
-                <AppIcon :name="progress.passed.includes(goal.id) ? 'check-circle-2' : 'book-open'" :size="16" />
+                <AppIcon :name="progress.passed.includes(goal.id) ? 'check-circle-2' : locked.has(goal.id) ? 'lock' : 'book-open'" :size="16" />
                 <span>
                   {{ goal.goal }}
-                  <small>{{ t(progress.passed.includes(goal.id) ? 'path.retention.initial'
+                  <small>{{ t(locked.has(goal.id) ? 'path.chapter.locked' : progress.passed.includes(goal.id) ? 'path.retention.initial'
                     : active === goal.id || progress.pausedObjectives?.some(entry => entry.objectiveId === goal.id) ? 'path.inProgress' : 'path.notStarted') }}</small>
                 </span>
               </button>
@@ -111,6 +114,7 @@ defineExpose({ close })
               </dl>
               <template v-for="record in [reviews.get(goal.id)]" :key="goal.id">
                 <p v-if="record?.retention">{{ t(`path.retention.${record.retention}`) }}</p>
+                <p v-if="record?.successes === 1 && record.retention !== 'confirmed'">{{ t('path.retention.progress') }}</p>
                 <p v-if="record?.lastReview && record.lastResult && record.lastCase">
                   {{ formatDateLabel(record.lastReview) }} · {{ t(`path.result.${record.lastResult}`) }}
                   <span v-if="record.gapDays !== undefined">{{ t('path.afterDays', { count: record.gapDays }) }}</span>
