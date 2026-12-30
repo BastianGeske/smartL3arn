@@ -7,6 +7,7 @@ try {
   if (JSON.stringify(manifest.assets) !== JSON.stringify(pinned)) throw new Error('Unapproved runtime manifest')
   for (const [name, expected] of Object.entries(manifest.assets)) {
     if (!/^[a-zA-Z0-9._/-]+$/.test(name) || name.split('/').includes('..') || name.startsWith('/')) throw new Error('Invalid runtime filename')
+    if (!name.split('/').pop().includes('.')) throw new Error('Runtime file needs an extension for native apps: ' + name)
     const actual = createHash('sha256').update(await readFile(new URL(name, root))).digest('hex')
     if (actual !== expected) throw new Error('Runtime integrity check failed: ' + name)
   }

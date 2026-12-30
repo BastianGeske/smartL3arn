@@ -21,7 +21,7 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 })()));
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  const relative = event.request.url.slice(self.registration.scope.length).split('?')[0];
+  const relative = event.request.url.slice(self.registration.scope.length).split(/[?#]/)[0];
   if (!event.request.url.startsWith(self.registration.scope) || !FILES.includes(relative || 'index.html')) return;
   event.respondWith((async () => {
     const cache = await caches.open(NAME);

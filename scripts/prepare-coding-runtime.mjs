@@ -37,10 +37,13 @@ for (const name of ['memfs.c', 'stb_sprintf.h']) await download(source + 'src/me
 const { bootstrapMemfs } = await import('./bootstrap-memfs.mjs')
 await bootstrapMemfs(output)
 const { limitWasmMemory } = await import('./limit-wasm-memory.mjs')
+// Capacitor answers paths without an extension with index.html, so every served file needs one.
 for (const name of ['clang22-noeh', 'lld22-noeh', 'memfs']) {
-  const limited = limitWasmMemory(await readFile(output + name))
+  const source = await access(output + name).then(() => name, () => name + '.wasm')
+  const limited = limitWasmMemory(await readFile(output + source))
   if (!WebAssembly.validate(limited)) throw new Error('Invalid bounded compiler asset: ' + name)
-  await writeFile(output + name, limited)
+  await writeFile(output + name + '.wasm', limited)
+  await rm(output + name, { force: true })
 }
 // Expose the upstream App for execution without API.run's command echoes.
 const shared = await readFile(output + 'shared.js', 'utf8')
@@ -62,14 +65,18 @@ await download('https://unpkg.com/doppiojvm@0.5.0/dist/doppio.jar', 'doppio.jar'
 const jar = await readFile(cache + 'doppio.jar')
 if (createHash('sha256').update(jar).digest('hex') !== 'b7110d7effb254708a0651c641958b513030b51ee3974b607c9426397277a435') throw new Error('Unexpected Doppio class hash')
 await writeFile(output + 'vendor/java_home/lib/doppio.jar', jar)
+for (const entry of await readdir(output + 'vendor', { recursive: true, withFileTypes: true })) {
+  const file = (entry.parentPath ?? entry.path) + '/' + entry.name
+  if (entry.isFile() && !entry.name.includes('.')) await rename(file, file + '.bin')
+}
 const javaFiles = (await readdir(output + 'vendor', { recursive: true, withFileTypes: true }))
   .filter(entry => entry.isFile()).map(entry => (entry.parentPath ?? entry.path).slice((output + 'vendor/').length) + '/' + entry.name)
-  .map(name => name.replace(/^\//, '')).filter(name => name.startsWith('java_home/') && !name.endsWith('.d.ts'))
+  .map(name => name.replace(/^\//, '')).filter(name => name.startsWith('java_home/') && !name.endsWith('.d.ts')).sort()
 await writeFile(output + 'java-files.json', JSON.stringify(javaFiles))
 await download('https://unpkg.com/doppiojvm@0.5.0/LICENSE', 'LICENSE.doppio')
 await cp(root + 'node_modules/browserfs/LICENSE', output + 'LICENSE.browserfs')
 const assets = {}
-for (const name of ['clang22-noeh', 'lld22-noeh', 'sysroot22.tar', 'memfs', 'shared.js', 'doppio.js', 'browserfs.js']) {
+for (const name of ['clang22-noeh.wasm', 'lld22-noeh.wasm', 'sysroot22.tar', 'memfs.wasm', 'shared.js', 'doppio.js', 'browserfs.js']) {
   assets[name] = createHash('sha256').update(await readFile(output + name)).digest('hex')
 }
 for (const name of javaFiles) assets['vendor/' + name] = createHash('sha256').update(await readFile(output + 'vendor/' + name)).digest('hex')

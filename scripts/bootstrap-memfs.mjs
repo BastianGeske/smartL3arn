@@ -3,7 +3,7 @@ import vm from 'node:vm'
 // The upstream release omits the modern MemFS binary. Bootstrap it with the
 // original MemFS and the release's real Clang, using only the small C sysroot.
 export async function bootstrapMemfs(root) {
-  try { await access(root + 'memfs'); return } catch { /* Bootstrap once. */ }
+  try { await access(root + 'memfs.wasm'); return } catch { /* Bootstrap once. */ }
   const context = { console, WebAssembly, TextEncoder, TextDecoder, performance, setTimeout, Uint8Array }
   vm.createContext(context)
   vm.runInContext(await readFile(root + 'shared.js', 'utf8') + '\nthis.APIClass = API;', context)

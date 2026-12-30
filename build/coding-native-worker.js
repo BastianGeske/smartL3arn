@@ -20,7 +20,7 @@ async function bytes(name) {
 async function cRun(language, files, stdin) {
   let compiling = true
   const api = new API({ readBuffer: bytes, compileStreaming: async name => WebAssembly.compile(await bytes(name)),
-    clang: 'clang22-noeh', lld: 'lld22-noeh', sysroot: 'sysroot22.tar',
+    clang: 'clang22-noeh.wasm', lld: 'lld22-noeh.wasm', memfs: 'memfs.wasm', sysroot: 'sysroot22.tar',
     clangResourceInclude: '/lib/clang/22/include',
     clangExtraArgs: ['-internal-isystem', '/include/wasm32-wasip1/noeh/c++/v1', '-internal-isystem', '/include/wasm32-wasip1'],
     hostWrite: text => { if (compiling) append(text, true); else append(text) },
@@ -36,7 +36,7 @@ async function cRun(language, files, stdin) {
   }
   const input = language === 'c' ? 'main.c' : 'main.cpp'
   api.memfs.addFile(input, files[input])
-  const clang = await api.getModule('clang22-noeh')
+  const clang = await api.getModule('clang22-noeh.wasm')
   try {
     await api.run(clang, 'clang', '-cc1', '-triple', 'wasm32-unknown-wasi', '-emit-obj', ...api.clangCommonArgs,
       language === 'c' ? '-std=c17' : '-std=c++17', '-O0', '-o', 'main.o', '-x', language === 'c' ? 'c' : 'c++', input)
@@ -83,7 +83,7 @@ async function javaRun(files, stdin) {
   const fs = BrowserFS.BFSRequire('fs'), Buffer = BrowserFS.BFSRequire('buffer').Buffer
   function mkdir(path) { if (!path || path === '/') return; mkdir(path.slice(0, path.lastIndexOf('/'))); if (!fs.existsSync(path)) fs.mkdirSync(path) }
   for (const [name, content] of data) {
-    const path = '/sys/vendor/' + name
+    const path = '/sys/vendor/' + name.replace(/\.bin$/, '')
     mkdir(path.slice(0, path.lastIndexOf('/')))
     fs.writeFileSync(path, Buffer.from(content))
   }
